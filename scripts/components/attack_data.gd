@@ -29,6 +29,14 @@ extends Resource
 ## Portion of windup (from its end) that already steps forward, 0..1.
 @export_range(0.0, 1.0) var lunge_start_ratio: float = 0.4
 
+@export_group("Charging (hold the button)")
+## Holding the button at the top of the windup charges the blow.
+@export var chargeable: bool = false
+## Longest the hero can hold the charge (seconds); it releases by itself after.
+@export var max_charge_time: float = 0.8
+## Damage and knockback multiplier at full charge.
+@export var charge_power_multiplier: float = 1.6
+
 @export_group("Hit area (relative to the character, facing -Z)")
 @export var hitbox_size: Vector3 = Vector3(2.4, 1.6, 1.8)
 @export var hitbox_offset: Vector3 = Vector3(0.0, 1.1, -1.2)

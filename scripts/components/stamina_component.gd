@@ -66,7 +66,11 @@ func _spend(amount: float) -> void:
 
 func _set_stamina(value: float) -> void:
 	var clamped: float = clampf(value, 0.0, max_stamina)
-	if is_equal_approx(clamped, current_stamina):
+	# Snap float dust to zero, otherwise a drain can leave 0.0000001 forever
+	# and the pool never counts as empty.
+	if clamped < 0.001:
+		clamped = 0.0
+	if clamped == current_stamina:
 		return
 	current_stamina = clamped
 	stamina_changed.emit(current_stamina, max_stamina)

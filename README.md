@@ -13,9 +13,10 @@ Godot 4.6+ ile yapılan karanlık ortaçağ açık dünya aksiyon RPG demosu. Ay
 | Yürü | WASD | Sol çubuk |
 | Kamera | Fare | Sağ çubuk |
 | Koş | Shift | L3 |
-| Yuvarlan | Space | B |
+| Yuvarlan (yönle) / geri sıçra (yönsüz) | Space | B |
 | Hafif saldırı (3'lü kombo) | Sol tık | RB |
-| Ağır saldırı | F | RT |
+| Koşarken saldırı | Shift + yön + Sol tık | L3 + RB |
+| Ağır saldırı (basılı tut = güçlendir) | F | RT |
 | Blok (basılı tut) | Sağ tık | LB |
 | Hedef kilitle | Orta tık / Tab | R3 |
 | Fareyi serbest bırak | Esc | Start |
@@ -23,8 +24,17 @@ Godot 4.6+ ile yapılan karanlık ortaçağ açık dünya aksiyon RPG demosu. Ay
 ## Dövüş değerleri
 Saldırıların hasarı, stamina maliyeti, zamanlaması ve hissiyatı `scenes/player/attacks/*.tres` dosyalarında. Godot'ta dosyaya çift tıklayıp Inspector'dan değiştirebilirsin. Blok, savunma kırılması ve sersemleme ayarları Player sahnesindeki `PlayerCombat` node'unda.
 
+## Hareket hissi
+Kahraman ağır bir adam gibi davranır: koşuya yavaş geçer, koşarken geniş döner, gövdesi ivmeyle öne/arkaya eğilir ve dönüşlerde yana yatar. Stamina sıfırlanınca kısa süre nefes nefese kalır ve yavaşlar. Ayarlar Player sahnesindeki `Player` (hareket, yuvarlanma) ve `Visual/Model` (eğilme, adım sallantısı) node'larında.
+
 ## Testler
 ```
 godot --headless --path . --script res://tests/player_smoke_test.gd
 godot --headless --path . --script res://tests/combat_test.gd
+godot --headless --path . --script res://tests/feel_test.gd
+```
+
+Kısa bir oyun videosu (PNG kareleri) kaydetmek için:
+```
+godot --path . --write-movie /tmp/kareler/f.png --fixed-fps 30 --script res://tools/record_demo.gd
 ```

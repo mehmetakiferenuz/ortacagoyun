@@ -20,3 +20,6 @@ hit_stop_time = 0.14
 camera_shake = 4.0
 windup_pose = Vector3(60, 0, 0)
 strike_pose = Vector3(-135, 0, 0)
+chargeable = true
+max_charge_time = 0.8
+charge_power_multiplier = 1.6

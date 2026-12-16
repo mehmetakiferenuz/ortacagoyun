@@ -11,6 +11,7 @@ signal hit_landed(hurtbox: HurtboxComponent, hit: HitData)
 
 var _active: bool = false
 var _attack: AttackData = null
+var _power: float = 1.0
 var _already_hit: Array[HurtboxComponent] = []
 
 
@@ -25,8 +26,10 @@ func is_active() -> bool:
 	return _active
 
 
-func activate(attack: AttackData) -> void:
+## power scales damage and knockback (charged attacks).
+func activate(attack: AttackData, power: float = 1.0) -> void:
 	_attack = attack
+	_power = power
 	_already_hit.clear()
 	var box: BoxShape3D = shape_node.shape as BoxShape3D
 	if box != null:
@@ -70,10 +73,11 @@ func _build_hit(hurtbox: HurtboxComponent) -> HitData:
 	var hit: HitData = HitData.new()
 	hit.attacker = owner as Node3D
 	hit.attack = _attack
-	hit.damage = _attack.damage
+	hit.damage = _attack.damage * _power
+	hit.power = _power
 	var push: Vector3 = hurtbox.global_position - global_position
 	push.y = 0.0
 	if push.length_squared() < 0.0001:
 		push = global_basis.z * -1.0
-	hit.knockback = push.normalized() * _attack.knockback_force
+	hit.knockback = push.normalized() * _attack.knockback_force * _power
 	return hit

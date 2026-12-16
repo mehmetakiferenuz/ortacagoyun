@@ -33,7 +33,7 @@ func _physics_process(_delta: float) -> bool:
 			Input.action_press(&"sprint")
 		150:
 			var moved2: float = start_pos.distance_to(player.global_position)
-			check("sprint_speed", player.velocity.length() > 6.0, "speed=%.2f moved=%.2f" % [player.velocity.length(), moved2])
+			check("sprint_speed", player.velocity.length() > player.walk_speed + 1.5, "speed=%.2f moved=%.2f" % [player.velocity.length(), moved2])
 			check("sprint_drains_stamina", player.stamina.current_stamina < 90.0, "st=%.1f" % player.stamina.current_stamina)
 			Input.action_release(&"sprint")
 			Input.action_release(&"move_back")
