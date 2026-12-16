@@ -1,0 +1,117 @@
+[gd_scene load_steps=16 format=3]
+
+[ext_resource type="Script" path="res://scenes/player/player_controller.gd" id="1_ctrl"]
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="2_health"]
+[ext_resource type="Script" path="res://scripts/components/stamina_component.gd" id="3_stamina"]
+[ext_resource type="Script" path="res://scripts/components/lock_on_component.gd" id="4_lockon"]
+[ext_resource type="Script" path="res://scripts/components/third_person_camera_component.gd" id="5_camctl"]
+[ext_resource type="Script" path="res://addons/phantom_camera/scripts/phantom_camera/phantom_camera_3d.gd" id="6_pcam"]
+[ext_resource type="Script" path="res://addons/phantom_camera/scripts/resources/tween_resource.gd" id="7_tween"]
+
+[sub_resource type="CapsuleShape3D" id="body_shape"]
+radius = 0.45
+height = 2.0
+
+[sub_resource type="StandardMaterial3D" id="cloth_mat"]
+albedo_color = Color(0.36, 0.29, 0.21, 1)
+roughness = 0.95
+
+[sub_resource type="CapsuleMesh" id="body_mesh"]
+material = SubResource("cloth_mat")
+radius = 0.45
+height = 2.0
+
+[sub_resource type="StandardMaterial3D" id="skin_mat"]
+albedo_color = Color(0.55, 0.38, 0.27, 1)
+
+[sub_resource type="BoxMesh" id="face_mesh"]
+material = SubResource("skin_mat")
+size = Vector3(0.3, 0.18, 0.12)
+
+[sub_resource type="StandardMaterial3D" id="steel_mat"]
+albedo_color = Color(0.5, 0.52, 0.55, 1)
+metallic = 0.8
+roughness = 0.45
+
+[sub_resource type="BoxMesh" id="blade_mesh"]
+material = SubResource("steel_mat")
+size = Vector3(0.06, 1.75, 0.2)
+
+[sub_resource type="BoxMesh" id="guard_mesh"]
+material = SubResource("steel_mat")
+size = Vector3(0.08, 0.08, 0.6)
+
+[sub_resource type="SphereShape3D" id="cam_shape"]
+radius = 0.25
+
+[sub_resource type="Resource" id="cam_tween"]
+script = ExtResource("7_tween")
+duration = 0.6
+transition = 1
+ease = 2
+
+[node name="Player" type="CharacterBody3D" groups=["player"]]
+collision_layer = 2
+collision_mask = 5
+script = ExtResource("1_ctrl")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+shape = SubResource("body_shape")
+
+[node name="Visual" type="Node3D" parent="."]
+unique_name_in_owner = true
+
+[node name="Body" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+mesh = SubResource("body_mesh")
+
+[node name="Face" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.68, -0.4)
+mesh = SubResource("face_mesh")
+
+[node name="Zweihander" type="Node3D" parent="Visual"]
+transform = Transform3D(0.94, -0.34, 0, 0.34, 0.94, 0, 0, 0, 1, 0.05, 1.15, 0.5)
+
+[node name="Blade" type="MeshInstance3D" parent="Visual/Zweihander"]
+mesh = SubResource("blade_mesh")
+
+[node name="Guard" type="MeshInstance3D" parent="Visual/Zweihander"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.55, 0)
+mesh = SubResource("guard_mesh")
+
+[node name="HealthComponent" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("2_health")
+max_health = 150.0
+
+[node name="StaminaComponent" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("3_stamina")
+
+[node name="LockOnComponent" type="Node3D" parent="."]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
+script = ExtResource("4_lockon")
+
+[node name="ThirdPersonCameraComponent" type="Node" parent="." node_paths=PackedStringArray("pcam", "lock_on")]
+unique_name_in_owner = true
+script = ExtResource("5_camctl")
+pcam = NodePath("../PlayerCamera")
+lock_on = NodePath("../LockOnComponent")
+
+[node name="PlayerCamera" type="Node3D" parent="." node_paths=PackedStringArray("follow_target")]
+top_level = true
+transform = Transform3D(1, 0, 0, 0, 0.966, 0.259, 0, -0.259, 0.966, 0, 2.8, 4.4)
+script = ExtResource("6_pcam")
+priority = 10
+follow_mode = 6
+follow_target = NodePath("..")
+tween_resource = SubResource("cam_tween")
+tween_on_load = false
+follow_offset = Vector3(0, 1.7, 0)
+follow_damping = true
+follow_damping_value = Vector3(0.08, 0.08, 0.08)
+spring_length = 4.5
+collision_mask = 1
+shape = SubResource("cam_shape")
