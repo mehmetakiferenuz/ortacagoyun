@@ -14,6 +14,8 @@ signal exhausted
 @export var regen_delay: float = 0.8
 
 var current_stamina: float = 0.0
+## Multiplies regen_rate; set lower while blocking.
+var regen_scale: float = 1.0
 var _regen_cooldown: float = 0.0
 
 
@@ -27,7 +29,7 @@ func _physics_process(delta: float) -> void:
 		_regen_cooldown -= delta
 		return
 	if current_stamina < max_stamina:
-		_set_stamina(current_stamina + regen_rate * delta)
+		_set_stamina(current_stamina + regen_rate * regen_scale * delta)
 
 
 func has_stamina(amount: float) -> bool:

@@ -1,7 +1,9 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scenes/enemies/training_dummy.gd" id="1_dummy"]
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="2_health"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox_component.gd" id="3_hurtbox"]
+[ext_resource type="Script" path="res://scripts/components/knockback_component.gd" id="4_knockback"]
 
 [sub_resource type="CapsuleShape3D" id="shape"]
 radius = 0.4
@@ -16,20 +18,46 @@ material = SubResource("straw_mat")
 radius = 0.4
 height = 1.8
 
-[node name="TrainingDummy" type="StaticBody3D"]
+[sub_resource type="CapsuleShape3D" id="hurt_shape"]
+radius = 0.45
+height = 1.9
+
+[node name="TrainingDummy" type="CharacterBody3D"]
 collision_layer = 4
-collision_mask = 0
+collision_mask = 3
 script = ExtResource("1_dummy")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+unique_name_in_owner = true
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 shape = SubResource("shape")
 
-[node name="Mesh" type="MeshInstance3D" parent="."]
+[node name="MeshPivot" type="Node3D" parent="."]
+unique_name_in_owner = true
+
+[node name="Mesh" type="MeshInstance3D" parent="MeshPivot"]
+unique_name_in_owner = true
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 mesh = SubResource("mesh")
+
+[node name="Hurtbox" type="Area3D" parent="." node_paths=PackedStringArray("health")]
+unique_name_in_owner = true
+collision_layer = 16
+collision_mask = 0
+monitoring = false
+script = ExtResource("3_hurtbox")
+health = NodePath("../HealthComponent")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Hurtbox"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)
+shape = SubResource("hurt_shape")
 
 [node name="HealthComponent" type="Node" parent="."]
 unique_name_in_owner = true
 script = ExtResource("2_health")
 max_health = 60.0
+
+[node name="KnockbackComponent" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("4_knockback")
+friction = 14.0

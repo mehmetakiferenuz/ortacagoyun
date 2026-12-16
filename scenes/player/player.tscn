@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=31 format=3]
 
 [ext_resource type="Script" path="res://scenes/player/player_controller.gd" id="1_ctrl"]
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="2_health"]
@@ -7,6 +7,16 @@
 [ext_resource type="Script" path="res://scripts/components/third_person_camera_component.gd" id="5_camctl"]
 [ext_resource type="Script" path="res://addons/phantom_camera/scripts/phantom_camera/phantom_camera_3d.gd" id="6_pcam"]
 [ext_resource type="Script" path="res://addons/phantom_camera/scripts/resources/tween_resource.gd" id="7_tween"]
+[ext_resource type="Script" path="res://scenes/player/player_combat.gd" id="8_combat"]
+[ext_resource type="Script" path="res://scripts/components/hitbox_component.gd" id="9_hitbox"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox_component.gd" id="10_hurtbox"]
+[ext_resource type="Script" path="res://scripts/components/knockback_component.gd" id="11_knockback"]
+[ext_resource type="Resource" path="res://scenes/player/attacks/light_1.tres" id="12_l1"]
+[ext_resource type="Resource" path="res://scenes/player/attacks/light_2.tres" id="13_l2"]
+[ext_resource type="Resource" path="res://scenes/player/attacks/light_3.tres" id="14_l3"]
+[ext_resource type="Resource" path="res://scenes/player/attacks/heavy.tres" id="15_heavy"]
+[ext_resource type="Script" path="res://addons/phantom_camera/scripts/phantom_camera/phantom_camera_noise_emitter_3d.gd" id="16_emitter"]
+[ext_resource type="Script" path="res://addons/phantom_camera/scripts/resources/phantom_camera_noise_3d.gd" id="17_noise"]
 
 [sub_resource type="CapsuleShape3D" id="body_shape"]
 radius = 0.45
@@ -35,11 +45,26 @@ roughness = 0.45
 
 [sub_resource type="BoxMesh" id="blade_mesh"]
 material = SubResource("steel_mat")
-size = Vector3(0.06, 1.75, 0.2)
+size = Vector3(0.06, 1.6, 0.2)
 
 [sub_resource type="BoxMesh" id="guard_mesh"]
 material = SubResource("steel_mat")
-size = Vector3(0.08, 0.08, 0.6)
+size = Vector3(0.6, 0.08, 0.08)
+
+[sub_resource type="StandardMaterial3D" id="leather_mat"]
+albedo_color = Color(0.22, 0.15, 0.1, 1)
+roughness = 1.0
+
+[sub_resource type="BoxMesh" id="grip_mesh"]
+material = SubResource("leather_mat")
+size = Vector3(0.06, 0.4, 0.06)
+
+[sub_resource type="BoxShape3D" id="hitbox_shape"]
+size = Vector3(2.6, 1.4, 1.9)
+
+[sub_resource type="CapsuleShape3D" id="hurtbox_shape"]
+radius = 0.5
+height = 2.0
 
 [sub_resource type="SphereShape3D" id="cam_shape"]
 radius = 0.25
@@ -49,6 +74,11 @@ script = ExtResource("7_tween")
 duration = 0.6
 transition = 1
 ease = 2
+
+[sub_resource type="Resource" id="shake_noise"]
+script = ExtResource("17_noise")
+amplitude = 2.0
+frequency = 8.0
 
 [node name="Player" type="CharacterBody3D" groups=["player"]]
 collision_layer = 2
@@ -70,15 +100,47 @@ mesh = SubResource("body_mesh")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.68, -0.4)
 mesh = SubResource("face_mesh")
 
-[node name="Zweihander" type="Node3D" parent="Visual"]
-transform = Transform3D(0.94, -0.34, 0, 0.34, 0.94, 0, 0, 0, 1, 0.05, 1.15, 0.5)
+[node name="SwordPivot" type="Node3D" parent="Visual"]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, 1.2, -0.3)
 
-[node name="Blade" type="MeshInstance3D" parent="Visual/Zweihander"]
+[node name="Grip" type="MeshInstance3D" parent="Visual/SwordPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.05, 0)
+mesh = SubResource("grip_mesh")
+
+[node name="Guard" type="MeshInstance3D" parent="Visual/SwordPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.18, 0)
+mesh = SubResource("guard_mesh")
+
+[node name="Blade" type="MeshInstance3D" parent="Visual/SwordPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.02, 0)
 mesh = SubResource("blade_mesh")
 
-[node name="Guard" type="MeshInstance3D" parent="Visual/Zweihander"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.55, 0)
-mesh = SubResource("guard_mesh")
+[node name="Hitbox" type="Area3D" parent="Visual" node_paths=PackedStringArray("shape_node")]
+unique_name_in_owner = true
+collision_layer = 0
+collision_mask = 16
+monitoring = false
+monitorable = false
+script = ExtResource("9_hitbox")
+shape_node = NodePath("CollisionShape3D")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Visual/Hitbox"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, -1.25)
+shape = SubResource("hitbox_shape")
+
+[node name="Hurtbox" type="Area3D" parent="." node_paths=PackedStringArray("health")]
+unique_name_in_owner = true
+collision_layer = 8
+collision_mask = 0
+monitoring = false
+script = ExtResource("10_hurtbox")
+health = NodePath("../HealthComponent")
+apply_damage = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Hurtbox"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+shape = SubResource("hurtbox_shape")
 
 [node name="HealthComponent" type="Node" parent="."]
 unique_name_in_owner = true
@@ -88,6 +150,25 @@ max_health = 150.0
 [node name="StaminaComponent" type="Node" parent="."]
 unique_name_in_owner = true
 script = ExtResource("3_stamina")
+
+[node name="KnockbackComponent" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("11_knockback")
+resistance = 0.8
+
+[node name="PlayerCombat" type="Node" parent="." node_paths=PackedStringArray("health", "stamina", "knockback", "hitbox", "hurtbox", "facing", "sword_pivot", "shake_emitter")]
+unique_name_in_owner = true
+script = ExtResource("8_combat")
+light_combo = Array[Resource]([ExtResource("12_l1"), ExtResource("13_l2"), ExtResource("14_l3")])
+heavy_attack = ExtResource("15_heavy")
+health = NodePath("../HealthComponent")
+stamina = NodePath("../StaminaComponent")
+knockback = NodePath("../KnockbackComponent")
+hitbox = NodePath("../Visual/Hitbox")
+hurtbox = NodePath("../Hurtbox")
+facing = NodePath("../Visual")
+sword_pivot = NodePath("../Visual/SwordPivot")
+shake_emitter = NodePath("../CameraShake")
 
 [node name="LockOnComponent" type="Node3D" parent="."]
 unique_name_in_owner = true
@@ -115,3 +196,11 @@ follow_damping_value = Vector3(0.08, 0.08, 0.08)
 spring_length = 4.5
 collision_mask = 1
 shape = SubResource("cam_shape")
+noise_emitter_layer = 1
+
+[node name="CameraShake" type="Node3D" parent="."]
+script = ExtResource("16_emitter")
+noise = SubResource("shake_noise")
+growth_time = 0.01
+duration = 0.08
+decay_time = 0.18

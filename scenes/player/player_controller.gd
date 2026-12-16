@@ -1,8 +1,9 @@
 class_name PlayerController
 extends CharacterBody3D
 ## The hero: a 2 m peasant carrying a zweihander.
-## Handles locomotion (walk, sprint, dodge roll) and lock-on facing.
-## Health, stamina, camera and targeting live in child components.
+## Handles locomotion (walk, sprint, dodge roll), facing and lock-on, and feeds
+## input to PlayerCombat. Health, stamina, camera, targeting and combat live in
+## child components.
 
 @export_group("Movement")
 @export var walk_speed: float = 3.6
@@ -13,6 +14,8 @@ extends CharacterBody3D
 @export var deceleration: float = 18.0
 ## How fast the body turns to face the move direction (higher = snappier).
 @export var turn_speed: float = 10.0
+## Turn speed while winding up an attack (small, so swings can be aimed a bit).
+@export var attack_turn_speed: float = 4.0
 
 @export_group("Stamina costs")
 @export var sprint_stamina_per_second: float = 18.0
@@ -28,6 +31,8 @@ extends CharacterBody3D
 @onready var stamina: StaminaComponent = %StaminaComponent
 @onready var lock_on: LockOnComponent = %LockOnComponent
 @onready var camera: ThirdPersonCameraComponent = %ThirdPersonCameraComponent
+@onready var combat: PlayerCombat = %PlayerCombat
+@onready var knockback: KnockbackComponent = %KnockbackComponent
 @onready var visual: Node3D = %Visual
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -51,20 +56,34 @@ func _unhandled_input(event: InputEvent) -> void:
 		lock_on.toggle(camera.get_flat_forward())
 	elif event.is_action_pressed(&"dodge"):
 		_try_dodge()
+	elif event.is_action_pressed(&"attack_light"):
+		combat.request_attack(&"light")
+	elif event.is_action_pressed(&"attack_heavy"):
+		combat.request_attack(&"heavy")
 
 
 func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
 
-	if _dodge_time_left > 0.0:
-		_process_dodge(delta)
-	elif not health.is_dead():
-		_process_locomotion(delta)
-	else:
-		_apply_horizontal(Vector3.ZERO, deceleration, delta)
+	var alive: bool = not health.is_dead()
+	combat.set_block_held(alive and Input.is_action_pressed(&"block"))
+	combat.set_external_lock(is_dodging() or not alive)
 
+	if is_dodging():
+		_process_dodge(delta)
+	elif not alive or combat.is_stunned():
+		_apply_horizontal(Vector3.ZERO, deceleration, delta)
+	elif combat.is_attacking():
+		_process_attack_movement(delta)
+	else:
+		_process_locomotion(delta)
+
+	velocity.x += knockback.velocity.x
+	velocity.z += knockback.velocity.z
 	move_and_slide()
+	velocity.x -= knockback.velocity.x
+	velocity.z -= knockback.velocity.z
 
 
 func is_dodging() -> bool:
@@ -81,6 +100,13 @@ func get_move_direction() -> Vector3:
 	return direction.limit_length(1.0)
 
 
+## Direction the hero's body faces (-Z of the visual), flat.
+func get_facing() -> Vector3:
+	var forward: Vector3 = -visual.global_basis.z
+	forward.y = 0.0
+	return forward.normalized()
+
+
 func _process_locomotion(delta: float) -> void:
 	var direction: Vector3 = get_move_direction()
 	var wants_sprint: bool = Input.is_action_pressed(&"sprint")
@@ -88,11 +114,15 @@ func _process_locomotion(delta: float) -> void:
 		_sprint_locked_out = false
 
 	var speed: float = walk_speed
-	if lock_on.is_locked():
+	var sprinting: bool = false
+	if combat.is_blocking():
+		speed = combat.block_move_speed
+	elif lock_on.is_locked():
 		speed = strafe_speed
-	if wants_sprint and not _sprint_locked_out and direction != Vector3.ZERO:
+	if wants_sprint and not combat.is_blocking() and not _sprint_locked_out and direction != Vector3.ZERO:
 		if stamina.drain(sprint_stamina_per_second * delta):
 			speed = sprint_speed
+			sprinting = true
 		else:
 			_sprint_locked_out = true
 
@@ -100,21 +130,33 @@ func _process_locomotion(delta: float) -> void:
 	_apply_horizontal(direction * speed, rate, delta)
 
 	# Face the target while locked (unless sprinting away), otherwise face movement.
-	if lock_on.is_locked() and speed != sprint_speed:
-		var to_target: Vector3 = lock_on.current_target.global_position - global_position
-		_face(to_target, delta)
+	if lock_on.is_locked() and not sprinting:
+		_face(lock_on.current_target.global_position - global_position, turn_speed, delta)
 	elif direction != Vector3.ZERO:
-		_face(direction, delta)
+		_face(direction, turn_speed, delta)
+
+
+func _process_attack_movement(delta: float) -> void:
+	# The body commits to the swing: only the lunge moves it forward.
+	if combat.can_turn_while_attacking():
+		var aim: Vector3 = get_move_direction()
+		if lock_on.is_locked():
+			aim = lock_on.current_target.global_position - global_position
+		if aim != Vector3.ZERO:
+			_face(aim, attack_turn_speed, delta)
+	var lunge: Vector3 = get_facing() * combat.get_lunge_speed()
+	_apply_horizontal(lunge, acceleration * 2.0, delta)
 
 
 func _try_dodge() -> void:
-	if is_dodging() or not is_on_floor():
+	if is_dodging() or not is_on_floor() or not combat.can_dodge():
 		return
 	if not stamina.try_consume(dodge_stamina_cost):
 		return
+	combat.cancel_attack()
 	var direction: Vector3 = get_move_direction()
 	if direction == Vector3.ZERO:
-		direction = visual.global_basis.z  # no input: hop backwards
+		direction = -get_facing()  # no input: hop backwards
 	_dodge_direction = direction.normalized()
 	_dodge_time_left = dodge_duration
 	health.invulnerable = true
@@ -138,13 +180,13 @@ func _apply_horizontal(target: Vector3, rate: float, delta: float) -> void:
 	velocity.z = horizontal.z
 
 
-func _face(direction: Vector3, delta: float) -> void:
+func _face(direction: Vector3, speed: float, delta: float) -> void:
 	direction.y = 0.0
 	if direction.length_squared() < 0.0001:
 		return
 	# Model faces -Z, so the yaw that points it along `direction`:
 	var target_yaw: float = atan2(-direction.x, -direction.z)
-	var weight: float = 1.0 - exp(-turn_speed * delta)
+	var weight: float = 1.0 - exp(-speed * delta)
 	visual.rotation.y = lerp_angle(visual.rotation.y, target_yaw, weight)
 
 

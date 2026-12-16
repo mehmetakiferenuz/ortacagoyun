@@ -40,6 +40,12 @@ func heal(amount: float) -> void:
 		health_changed.emit(current_health, max_health)
 
 
+## Brings a dead (or hurt) character back to full health, e.g. a respawning dummy.
+func revive() -> void:
+	current_health = max_health
+	health_changed.emit(current_health, max_health)
+
+
 func is_dead() -> bool:
 	return current_health <= 0.0
 
