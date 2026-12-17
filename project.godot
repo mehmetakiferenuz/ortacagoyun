@@ -19,6 +19,8 @@ config/features=PackedStringArray("4.6", "Forward Plus")
 
 Events="*res://autoload/events.gd"
 GameState="*res://autoload/game_state.gd"
+HitStop="*res://autoload/hit_stop.gd"
+PhantomCameraManager="*res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd"
 
 [debug]
 
@@ -29,6 +31,10 @@ gdscript/warnings/inferred_declaration=0
 
 window/size/viewport_width=1920
 window/size/viewport_height=1080
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/phantom_camera/plugin.cfg")
 
 [input]
 
@@ -137,6 +143,14 @@ pause={
 Object(InputEventJoypadButton,"resource_local_to_scene":false,"resource_name":"","device":-1,"button_index":6,"pressure":0.0,"pressed":true,"script":null)
 ]
 }
+
+[layer_names]
+
+3d_physics/layer_1="world"
+3d_physics/layer_2="player"
+3d_physics/layer_3="enemy"
+3d_physics/layer_4="player_hurtbox"
+3d_physics/layer_5="enemy_hurtbox"
 
 [physics]
 

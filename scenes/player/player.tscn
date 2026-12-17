@@ -1,0 +1,235 @@
+[gd_scene load_steps=37 format=3]
+
+[ext_resource type="Script" path="res://scenes/player/player_controller.gd" id="1_ctrl"]
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="2_health"]
+[ext_resource type="Script" path="res://scripts/components/stamina_component.gd" id="3_stamina"]
+[ext_resource type="Script" path="res://scripts/components/lock_on_component.gd" id="4_lockon"]
+[ext_resource type="Script" path="res://scripts/components/third_person_camera_component.gd" id="5_camctl"]
+[ext_resource type="Script" path="res://addons/phantom_camera/scripts/phantom_camera/phantom_camera_3d.gd" id="6_pcam"]
+[ext_resource type="Script" path="res://addons/phantom_camera/scripts/resources/tween_resource.gd" id="7_tween"]
+[ext_resource type="Script" path="res://scenes/player/player_combat.gd" id="8_combat"]
+[ext_resource type="Script" path="res://scripts/components/hitbox_component.gd" id="9_hitbox"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox_component.gd" id="10_hurtbox"]
+[ext_resource type="Script" path="res://scripts/components/knockback_component.gd" id="11_knockback"]
+[ext_resource type="Resource" path="res://scenes/player/attacks/light_1.tres" id="12_l1"]
+[ext_resource type="Resource" path="res://scenes/player/attacks/light_2.tres" id="13_l2"]
+[ext_resource type="Resource" path="res://scenes/player/attacks/light_3.tres" id="14_l3"]
+[ext_resource type="Resource" path="res://scenes/player/attacks/heavy.tres" id="15_heavy"]
+[ext_resource type="Script" path="res://addons/phantom_camera/scripts/phantom_camera/phantom_camera_noise_emitter_3d.gd" id="16_emitter"]
+[ext_resource type="Script" path="res://addons/phantom_camera/scripts/resources/phantom_camera_noise_3d.gd" id="17_noise"]
+[ext_resource type="Script" path="res://scenes/player/player_body_motion.gd" id="18_motion"]
+[ext_resource type="Resource" path="res://scenes/player/attacks/sprint.tres" id="19_sprint"]
+[ext_resource type="Script" path="res://scripts/components/sword_trail.gd" id="20_trail"]
+[ext_resource type="PackedScene" path="res://assets/vfx/sword_spark.tscn" id="21_spark"]
+
+[sub_resource type="CapsuleShape3D" id="body_shape"]
+radius = 0.45
+height = 2.0
+
+[sub_resource type="StandardMaterial3D" id="cloth_mat"]
+albedo_color = Color(0.36, 0.29, 0.21, 1)
+roughness = 0.95
+
+[sub_resource type="CapsuleMesh" id="body_mesh"]
+material = SubResource("cloth_mat")
+radius = 0.45
+height = 2.0
+
+[sub_resource type="StandardMaterial3D" id="skin_mat"]
+albedo_color = Color(0.55, 0.38, 0.27, 1)
+
+[sub_resource type="BoxMesh" id="face_mesh"]
+material = SubResource("skin_mat")
+size = Vector3(0.3, 0.18, 0.12)
+
+[sub_resource type="StandardMaterial3D" id="steel_mat"]
+albedo_color = Color(0.5, 0.52, 0.55, 1)
+metallic = 0.8
+roughness = 0.45
+
+[sub_resource type="BoxMesh" id="blade_mesh"]
+material = SubResource("steel_mat")
+size = Vector3(0.04, 1.6, 0.12)
+
+[sub_resource type="BoxMesh" id="guard_mesh"]
+material = SubResource("steel_mat")
+size = Vector3(0.6, 0.08, 0.08)
+
+[sub_resource type="StandardMaterial3D" id="leather_mat"]
+albedo_color = Color(0.22, 0.15, 0.1, 1)
+roughness = 1.0
+
+[sub_resource type="BoxMesh" id="grip_mesh"]
+material = SubResource("leather_mat")
+size = Vector3(0.06, 0.4, 0.06)
+
+[sub_resource type="BoxShape3D" id="hitbox_shape"]
+size = Vector3(2.6, 1.4, 1.9)
+
+[sub_resource type="CapsuleShape3D" id="hurtbox_shape"]
+radius = 0.45
+height = 2.0
+
+[sub_resource type="SphereShape3D" id="cam_shape"]
+radius = 0.25
+
+[sub_resource type="Resource" id="cam_tween"]
+script = ExtResource("7_tween")
+duration = 0.6
+transition = 1
+ease = 2
+
+[sub_resource type="Resource" id="shake_noise"]
+script = ExtResource("17_noise")
+amplitude = 2.0
+frequency = 8.0
+
+[node name="Player" type="CharacterBody3D" groups=["player"]]
+collision_layer = 2
+collision_mask = 5
+script = ExtResource("1_ctrl")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+shape = SubResource("body_shape")
+
+[node name="Visual" type="Node3D" parent="."]
+unique_name_in_owner = true
+
+[node name="Model" type="Node3D" parent="Visual" node_paths=PackedStringArray("body")]
+unique_name_in_owner = true
+script = ExtResource("18_motion")
+body = NodePath("../..")
+
+[node name="Body" type="MeshInstance3D" parent="Visual/Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+mesh = SubResource("body_mesh")
+
+[node name="Face" type="MeshInstance3D" parent="Visual/Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.68, -0.4)
+mesh = SubResource("face_mesh")
+
+[node name="SwordPivot" type="Node3D" parent="Visual/Model"]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, 1.2, -0.3)
+
+[node name="Grip" type="MeshInstance3D" parent="Visual/Model/SwordPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.05, 0)
+mesh = SubResource("grip_mesh")
+
+[node name="Guard" type="MeshInstance3D" parent="Visual/Model/SwordPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.18, 0)
+mesh = SubResource("guard_mesh")
+
+[node name="Blade" type="MeshInstance3D" parent="Visual/Model/SwordPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.02, 0)
+mesh = SubResource("blade_mesh")
+
+[node name="TrailBase" type="Marker3D" parent="Visual/Model/SwordPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0)
+
+[node name="TrailTip" type="Marker3D" parent="Visual/Model/SwordPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, 0)
+
+[node name="Hitbox" type="Area3D" parent="Visual" node_paths=PackedStringArray("shape_node", "blade")]
+unique_name_in_owner = true
+collision_layer = 0
+collision_mask = 16
+monitoring = false
+monitorable = false
+script = ExtResource("9_hitbox")
+shape_node = NodePath("CollisionShape3D")
+blade = NodePath("../Model/SwordPivot")
+blade_start = 0.22
+blade_end = 1.82
+blade_radius = 0.06
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Visual/Hitbox"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, -1.25)
+shape = SubResource("hitbox_shape")
+
+[node name="SwordTrail" type="MeshInstance3D" parent="." node_paths=PackedStringArray("base_point", "tip_point")]
+unique_name_in_owner = true
+top_level = true
+script = ExtResource("20_trail")
+base_point = NodePath("../Visual/Model/SwordPivot/TrailBase")
+tip_point = NodePath("../Visual/Model/SwordPivot/TrailTip")
+
+[node name="Hurtbox" type="Area3D" parent="." node_paths=PackedStringArray("health")]
+unique_name_in_owner = true
+collision_layer = 8
+collision_mask = 0
+monitoring = false
+script = ExtResource("10_hurtbox")
+health = NodePath("../HealthComponent")
+apply_damage = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Hurtbox"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+shape = SubResource("hurtbox_shape")
+
+[node name="HealthComponent" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("2_health")
+max_health = 150.0
+
+[node name="StaminaComponent" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("3_stamina")
+
+[node name="KnockbackComponent" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("11_knockback")
+resistance = 0.8
+
+[node name="PlayerCombat" type="Node" parent="." node_paths=PackedStringArray("health", "stamina", "knockback", "hitbox", "hurtbox", "facing", "sword_pivot", "sword_trail", "shake_emitter")]
+unique_name_in_owner = true
+script = ExtResource("8_combat")
+light_combo = Array[Resource]([ExtResource("12_l1"), ExtResource("13_l2"), ExtResource("14_l3")])
+heavy_attack = ExtResource("15_heavy")
+sprint_attack = ExtResource("19_sprint")
+block_effect = ExtResource("21_spark")
+health = NodePath("../HealthComponent")
+stamina = NodePath("../StaminaComponent")
+knockback = NodePath("../KnockbackComponent")
+hitbox = NodePath("../Visual/Hitbox")
+hurtbox = NodePath("../Hurtbox")
+facing = NodePath("../Visual")
+sword_pivot = NodePath("../Visual/Model/SwordPivot")
+sword_trail = NodePath("../SwordTrail")
+shake_emitter = NodePath("../CameraShake")
+
+[node name="LockOnComponent" type="Node3D" parent="."]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
+script = ExtResource("4_lockon")
+
+[node name="ThirdPersonCameraComponent" type="Node" parent="." node_paths=PackedStringArray("pcam", "lock_on")]
+unique_name_in_owner = true
+script = ExtResource("5_camctl")
+pcam = NodePath("../PlayerCamera")
+lock_on = NodePath("../LockOnComponent")
+
+[node name="PlayerCamera" type="Node3D" parent="." node_paths=PackedStringArray("follow_target")]
+top_level = true
+transform = Transform3D(1, 0, 0, 0, 0.966, 0.259, 0, -0.259, 0.966, 0, 2.8, 4.4)
+script = ExtResource("6_pcam")
+priority = 10
+follow_mode = 6
+follow_target = NodePath("..")
+tween_resource = SubResource("cam_tween")
+tween_on_load = false
+follow_offset = Vector3(0, 1.7, 0)
+follow_damping = true
+follow_damping_value = Vector3(0.08, 0.08, 0.08)
+spring_length = 4.5
+collision_mask = 1
+shape = SubResource("cam_shape")
+noise_emitter_layer = 1
+
+[node name="CameraShake" type="Node3D" parent="."]
+script = ExtResource("16_emitter")
+noise = SubResource("shake_noise")
+growth_time = 0.01
+duration = 0.08
+decay_time = 0.18

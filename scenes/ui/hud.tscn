@@ -1,0 +1,101 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scenes/ui/hud.gd" id="1_hud"]
+
+[sub_resource type="StyleBoxFlat" id="bg"]
+bg_color = Color(0.08, 0.07, 0.06, 0.8)
+
+[sub_resource type="StyleBoxFlat" id="health_fill"]
+bg_color = Color(0.55, 0.08, 0.06, 1)
+
+[sub_resource type="StyleBoxFlat" id="stamina_fill"]
+bg_color = Color(0.3, 0.5, 0.2, 1)
+
+[sub_resource type="StyleBoxFlat" id="help_bg"]
+bg_color = Color(0.05, 0.045, 0.04, 0.55)
+content_margin_left = 12.0
+content_margin_top = 8.0
+content_margin_right = 12.0
+content_margin_bottom = 8.0
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[node name="HUD" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_hud")
+
+[node name="Bars" type="VBoxContainer" parent="."]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 40.0
+offset_right = 440.0
+offset_bottom = 90.0
+mouse_filter = 2
+
+[node name="HealthBar" type="ProgressBar" parent="Bars"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(400, 18)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/background = SubResource("bg")
+theme_override_styles/fill = SubResource("health_fill")
+value = 100.0
+show_percentage = false
+
+[node name="StaminaBar" type="ProgressBar" parent="Bars"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(320, 12)
+layout_mode = 2
+size_flags_horizontal = 0
+mouse_filter = 2
+theme_override_styles/background = SubResource("bg")
+theme_override_styles/fill = SubResource("stamina_fill")
+value = 100.0
+show_percentage = false
+
+[node name="LockOnLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -100.0
+offset_top = -80.0
+offset_right = 100.0
+offset_bottom = -50.0
+grow_horizontal = 2
+grow_vertical = 0
+text = "Hedef kilitli"
+horizontal_alignment = 1
+
+[node name="ControlsHelp" type="Label" parent="."]
+unique_name_in_owner = true
+modulate = Color(1, 1, 1, 0.85)
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 40.0
+offset_top = -190.0
+offset_right = 420.0
+offset_bottom = -30.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("help_bg")
+text = "Sol tık: hafif saldırı (3'lü kombo)
+F: ağır saldırı (basılı tut = güçlendir)
+Shift + yön + Sol tık: koşarken saldırı
+Sağ tık (basılı tut): blok, saldırı değil
+Space: yuvarlan (yönsüz: geri sıçra)
+Shift: koş   ·   Orta tık / Tab: hedef kilitle"
