@@ -9,6 +9,9 @@ var damage: float = 0.0
 var power: float = 1.0
 ## Horizontal impulse (m/s) pushing the target away from the attacker.
 var knockback: Vector3 = Vector3.ZERO
+## World point where the weapon touched the target (valid when has_contact).
+var contact_point: Vector3 = Vector3.ZERO
+var has_contact: bool = false
 
 
 ## Direction from the target towards the attacker on the ground plane.

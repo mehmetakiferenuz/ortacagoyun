@@ -55,6 +55,22 @@ enum State { IDLE, WINDUP, ACTIVE, RECOVERY, STAGGER, GUARD_BROKEN, CHARGING }
 @export var block_pose: Vector3 = Vector3(-10.0, 0.0, 80.0)
 @export var block_pose_time: float = 0.12
 
+@export_group("Blade contact")
+## After the edge bites into something solid the sword is held there this long
+## (game time, on top of the hit-stop) before it is pulled free.
+@export var blade_bite_time: float = 0.07
+## How far (degrees along the swing) the sword springs back when it is pulled free.
+@export var blade_recoil_degrees: float = 16.0
+@export var blade_recoil_time: float = 0.1
+## Time to pull the blade up and clear of the target before returning to guard.
+@export var blade_lift_time: float = 0.14
+## Physics layers the resting sword keeps out of (world + enemy bodies).
+@export_flags_3d_physics var rest_clearance_mask: int = 5
+## Most the resting sword may be raised to stay out of a wall or an enemy.
+@export var rest_clearance_max_lift: float = 60.0
+## How fast the resting sword lifts / lowers (degrees per second).
+@export var rest_clearance_speed: float = 240.0
+
 @export_group("Nodes")
 @export var health: HealthComponent
 @export var stamina: StaminaComponent
@@ -85,10 +101,13 @@ var _was_blocking: bool = false
 ## Set by the controller while something else owns the body (dodge roll).
 var _external_lock: bool = false
 var _pose_tween: Tween = null
+## Extra upward tilt of the resting sword so it does not sink into things.
+var _rest_lift: float = 0.0
 
 
 func _ready() -> void:
 	hitbox.hit_landed.connect(_on_hitbox_hit_landed)
+	hitbox.blade_stopped.connect(_on_blade_stopped)
 	hurtbox.hit_received.connect(_on_hurtbox_hit_received)
 	sword_pivot.rotation_degrees = rest_pose
 
@@ -199,6 +218,7 @@ func _physics_process(delta: float) -> void:
 	match state:
 		State.IDLE:
 			_update_blocking()
+			_update_rest_clearance(delta)
 			if _buffered_attack != &"" and not _external_lock:
 				_try_start_buffered(false)
 		State.WINDUP:
@@ -305,7 +325,11 @@ func _enter_active(power: float) -> void:
 func _enter_recovery() -> void:
 	_end_swing()
 	_set_state(State.RECOVERY)
-	_tween_pose(rest_pose, current_attack.recovery_time, Tween.EASE_IN_OUT)
+	# Shortest way back to the guard (no sweeping back through the arc).
+	var rest: Vector3 = _clear_rest_pose()
+	var tween: Tween = _new_pose_tween()
+	_append_slerp(tween, sword_pivot.quaternion, _quat_of(rest), current_attack.recovery_time, Tween.EASE_IN_OUT)
+	tween.tween_callback(func() -> void: sword_pivot.rotation_degrees = rest)
 
 
 func _end_swing() -> void:
@@ -408,6 +432,72 @@ func _on_hitbox_hit_landed(hurtbox_hit: HurtboxComponent, hit: HitData) -> void:
 	Events.hit_landed.emit(hit.attacker, target, hit.damage)
 
 
+## The edge met something solid: the sword stops where it touched instead of
+## passing through, bites for a moment, springs back, is pulled up clear of the
+## target and only then returns to the guard.
+func _on_blade_stopped(contact_rotation_degrees: Vector3, _contact_point: Vector3) -> void:
+	if state != State.ACTIVE or current_attack == null:
+		return
+	var tween: Tween = _new_pose_tween()
+	sword_pivot.rotation_degrees = contact_rotation_degrees
+	_end_swing()
+	_set_state(State.RECOVERY)
+
+	var arc: Vector3 = current_attack.strike_pose - current_attack.windup_pose
+	var recoil: Vector3 = contact_rotation_degrees
+	if arc.length() > 0.01:
+		recoil -= arc.normalized() * blade_recoil_degrees
+	# Pull the blade straight up (in its own vertical plane), so it leaves the
+	# target upwards instead of sweeping sideways through it.
+	var recoil_q: Quaternion = _quat_of(recoil)
+	var lift_q: Quaternion = recoil_q
+	var blade_dir: Vector3 = (recoil_q * Vector3.UP).normalized()
+	if blade_dir.dot(Vector3.UP) > -0.95:
+		lift_q = (Quaternion(blade_dir, Vector3.UP) * recoil_q).normalized()
+	var rest: Vector3 = _clear_rest_pose()
+	var settle_time: float = maxf(current_attack.recovery_time - blade_bite_time
+			- blade_recoil_time - blade_lift_time, 0.12)
+
+	tween.tween_interval(blade_bite_time)
+	tween.tween_property(sword_pivot, ^"rotation_degrees", recoil, blade_recoil_time) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_append_slerp(tween, recoil_q, lift_q, blade_lift_time, Tween.EASE_IN_OUT)
+	_append_slerp(tween, lift_q, _quat_of(rest), settle_time, Tween.EASE_IN_OUT)
+	tween.tween_callback(func() -> void: sword_pivot.rotation_degrees = rest)
+
+
+## While idle, raise the resting sword just enough that it never sinks into an
+## enemy or a wall the hero walks up to.
+func _update_rest_clearance(delta: float) -> void:
+	if _was_blocking:
+		return
+	if _pose_tween != null and _pose_tween.is_running():
+		_rest_lift = -1.0  # the tween owns the sword for now
+		return
+	if _rest_lift < 0.0:
+		# Pick up from wherever the last tween left the sword.
+		_rest_lift = clampf(sword_pivot.rotation_degrees.x - rest_pose.x, 0.0, rest_clearance_max_lift)
+	var target: float = _clear_rest_pose().x - rest_pose.x
+	_rest_lift = move_toward(_rest_lift, target, rest_clearance_speed * delta)
+	sword_pivot.rotation_degrees = rest_pose + Vector3(_rest_lift, 0.0, 0.0)
+
+
+## The rest pose, tilted up just enough to keep the blade out of things.
+func _clear_rest_pose() -> Vector3:
+	var lift: float = 0.0
+	while lift < rest_clearance_max_lift:
+		var pose: Vector3 = rest_pose + Vector3(lift, 0.0, 0.0)
+		if hitbox.is_blade_clear(pose, rest_clearance_mask):
+			return pose
+		lift += 10.0
+	return rest_pose + Vector3(rest_clearance_max_lift, 0.0, 0.0)
+
+
+## Extra upward tilt the resting sword currently has to stay clear (degrees).
+func get_rest_lift() -> float:
+	return maxf(_rest_lift, 0.0)
+
+
 # --- Feel helpers ---------------------------------------------------------------
 
 func _shake(amplitude: float) -> void:
@@ -417,10 +507,28 @@ func _shake(amplitude: float) -> void:
 	shake_emitter.emit()
 
 
-func _tween_pose(target: Vector3, duration: float, ease_type: Tween.EaseType) -> void:
+func _new_pose_tween() -> Tween:
 	if _pose_tween != null and _pose_tween.is_valid():
 		_pose_tween.kill()
 	_pose_tween = create_tween()
 	_pose_tween.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	return _pose_tween
+
+
+## Appends a rotation along the shortest path (quaternion slerp) to `tween`.
+func _append_slerp(tween: Tween, from: Quaternion, to: Quaternion, duration: float,
+		ease_type: Tween.EaseType) -> void:
+	tween.tween_method(func(weight: float) -> void:
+		sword_pivot.quaternion = from.slerp(to, weight),
+		0.0, 1.0, maxf(duration, 0.01)).set_trans(Tween.TRANS_CUBIC).set_ease(ease_type)
+
+
+func _quat_of(rotation_deg: Vector3) -> Quaternion:
+	var radians: Vector3 = Vector3(deg_to_rad(rotation_deg.x), deg_to_rad(rotation_deg.y), deg_to_rad(rotation_deg.z))
+	return Basis.from_euler(radians, sword_pivot.rotation_order).get_rotation_quaternion()
+
+
+func _tween_pose(target: Vector3, duration: float, ease_type: Tween.EaseType) -> void:
+	_new_pose_tween()
 	_pose_tween.tween_property(sword_pivot, ^"rotation_degrees", target, maxf(duration, 0.01)) \
 			.set_trans(Tween.TRANS_CUBIC).set_ease(ease_type)

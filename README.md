@@ -21,6 +21,9 @@ Godot 4.6+ ile yapılan karanlık ortaçağ açık dünya aksiyon RPG demosu. Ay
 | Hedef kilitle | Orta tık / Tab | R3 |
 | Fareyi serbest bırak | Esc | Start |
 
+## Kılıç nasıl vurur
+Hasar, görünen kılıç ağzına bağlı: kılıç düşmana değdiği anda hasar verir, değmezse vermez. Kılıç değdiği yerde durur (içinden geçmez), kısa bir an saplanır, geri seker ve yukarı çekilerek toparlanır. Düşmanın yanında dururken kılıç onun içine girmesin diye hafifçe kalkar. Ayarlar: `Visual/Hitbox` (kılıç ağzının uzunluğu, kalınlığı) ve `PlayerCombat` > Blade contact.
+
 ## Dövüş değerleri
 Saldırıların hasarı, stamina maliyeti, zamanlaması ve hissiyatı `scenes/player/attacks/*.tres` dosyalarında. Godot'ta dosyaya çift tıklayıp Inspector'dan değiştirebilirsin. Blok, savunma kırılması ve sersemleme ayarları Player sahnesindeki `PlayerCombat` node'unda.
 
@@ -32,6 +35,7 @@ Kahraman ağır bir adam gibi davranır: koşuya yavaş geçer, koşarken geniş
 godot --headless --path . --script res://tests/player_smoke_test.gd
 godot --headless --path . --script res://tests/combat_test.gd
 godot --headless --path . --script res://tests/feel_test.gd
+godot --headless --path . --script res://tests/blade_contact_test.gd
 ```
 
 Kısa bir oyun videosu (PNG kareleri) kaydetmek için:

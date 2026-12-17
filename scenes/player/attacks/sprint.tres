@@ -18,5 +18,5 @@ hitbox_size = Vector3(1.5, 2.0, 2.4)
 hitbox_offset = Vector3(0, 1.0, -1.5)
 hit_stop_time = 0.1
 camera_shake = 3.0
-windup_pose = Vector3(50, 0, 0)
-strike_pose = Vector3(-130, 0, 0)
+windup_pose = Vector3(50, 0, 10)
+strike_pose = Vector3(-130, 0, 10)

@@ -89,7 +89,10 @@ func _run() -> void:
 	check("camera_shake", player.get_node("CameraShake").is_emitting())
 	check("sword_swung", player.get_node("%SwordPivot").rotation_degrees.distance_to(pose_before) > 30.0)
 	await frames(6)
-	check("dummy_knocked_back", dummy.global_position.z < -6.1, "z=%.2f" % dummy.global_position.z)
+	# Pushed away from the hero, and a little along the direction of the cut.
+	var moved: Vector3 = dummy.global_position - Vector3(0, 0, -6)
+	moved.y = 0.0
+	check("dummy_knocked_back", moved.length() > 0.1 and moved.z < -0.03, "moved=%s" % moved)
 	check("hero_lunged_forward", player.global_position.z < -4.35, "z=%.2f" % player.global_position.z)
 	check("one_hit_per_swing", hits_seen == 1, "hits=%d" % hits_seen)
 
@@ -120,7 +123,7 @@ func _run() -> void:
 	check("heavy_slow_windup", combat.state == S.WINDUP, "state=%d" % combat.state)
 	await wait_state(S.RECOVERY)
 	check("heavy_damage", is_equal_approx(dummy.health.current_health, 15.0), "hp=%.1f" % dummy.health.current_health)
-	await frames(10)
+	await frames(30)  # the hit now lands at contact, so the freeze is still running at RECOVERY
 	check("heavy_pushes_far", dummy.global_position.z < -6.8, "z=%.2f" % dummy.global_position.z)
 	await wait_state(S.IDLE, 120)
 

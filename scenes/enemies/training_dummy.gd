@@ -67,9 +67,11 @@ func _wobble(push: Vector3) -> void:
 	var tilt: Basis = Basis(axis, deg_to_rad(wobble_degrees))
 	if _wobble_tween != null and _wobble_tween.is_valid():
 		_wobble_tween.kill()
-	mesh_pivot.basis = tilt
+	# Gives way quickly under the blade, then springs back upright.
 	_wobble_tween = create_tween()
-	_wobble_tween.tween_property(mesh_pivot, ^"basis", Basis.IDENTITY, 0.35) \
+	_wobble_tween.tween_property(mesh_pivot, ^"basis", tilt, 0.08) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_wobble_tween.tween_property(mesh_pivot, ^"basis", Basis.IDENTITY, 0.45) \
 			.set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 
