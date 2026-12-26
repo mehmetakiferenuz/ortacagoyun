@@ -146,6 +146,23 @@ func _run() -> void:
 	var light: Dictionary = await swing(combat.light_combo[0])
 	check("light_hit_lands_mid_swing", light["frames_to_hit"] >= 3, "active frames before hit=%d" % light["frames_to_hit"])
 
+	# --- Combo: the sword is pulled out before the next windup, not dragged through --
+	for distance in [1.3, 1.7, 2.1]:
+		await setup(distance, 0.0)
+		var hp: float = dummy.health.current_health
+		var closest: float = INF
+		var worst: String = ""
+		for i in 110:
+			if i % 6 == 0 and i < 60:
+				combat.request_attack(&"light")
+			await physics_frame
+			var c: float = blade_clearance()
+			if c < closest:
+				closest = c
+				worst = "%s %s" % [combat.State.keys()[combat.state], combat.current_attack.id if combat.current_attack else &""]
+		check("combo_at_%.1fm_hits_more_than_once" % distance, hp - dummy.health.current_health > 20.0)
+		check("combo_at_%.1fm_never_inside" % distance, closest >= MIN_CLEARANCE, "closest %.3f m (%s)" % [closest, worst])
+
 	# --- Out of reach: no damage ------------------------------------------------
 	for attack in attacks:
 		# The running attack carries the hero a long way forward.

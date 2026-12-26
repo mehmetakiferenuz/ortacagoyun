@@ -1,11 +1,12 @@
-class_name PlayerBodyMotion
+class_name BodyMotionComponent
 extends Node3D
-## Procedural body motion for the placeholder hero (until real animations come).
+## Procedural body motion for placeholder characters (until real animations come).
 ## Sits between Visual and the meshes and only moves the look, never collision:
 ##   - leans forward when speeding up, back when braking, forward while running
 ##   - banks into turns
 ##   - bobs up and down with each step
 ##   - tumbles through a full forward roll when dodging
+##   - rocks away from a blow (flinch) and topples over when killed (collapse)
 
 @export var body: CharacterBody3D
 
@@ -30,6 +31,15 @@ extends Node3D
 ## Height of the body centre the roll turns around.
 @export var roll_pivot_height: float = 1.0
 
+@export_group("Hit reactions")
+## Time to rock away from a blow, then time to straighten up again (seconds).
+@export var flinch_out_time: float = 0.07
+@export var flinch_back_time: float = 0.32
+## How long a killed character takes to hit the ground.
+@export var collapse_time: float = 0.6
+## Half the body's thickness: how high the body axis lies once it is on the ground.
+@export var lying_height: float = 0.4
+
 var _pitch: float = 0.0
 var _bank: float = 0.0
 var _bob_phase: float = 0.0
@@ -40,6 +50,11 @@ var _roll_time: float = -1.0
 var _roll_duration: float = 0.5
 var _roll_axis_world: Vector3 = Vector3.RIGHT
 var _roll_full: bool = true
+var _flinch_time: float = -1.0
+var _flinch_axis: Vector3 = Vector3.RIGHT
+var _flinch_angle: float = 0.0
+var _collapse_elapsed: float = -1.0
+var _collapse_axis: Vector3 = Vector3.RIGHT
 
 
 func _ready() -> void:
@@ -65,8 +80,73 @@ func play_backstep(duration: float) -> void:
 	_roll_time = 0.0
 
 
+## Rocks the body away from a blow. `push` is the world direction of the blow.
+func play_flinch(push: Vector3, degrees: float) -> void:
+	_flinch_axis = _tilt_axis(push)
+	_flinch_angle = deg_to_rad(degrees)
+	_flinch_time = 0.0
+
+
+## Topples the body over along `push` and leaves it on the ground until stand_up().
+func collapse(push: Vector3) -> void:
+	_collapse_axis = _tilt_axis(push)
+	_collapse_elapsed = 0.0
+	_roll_time = -1.0
+
+
+func is_collapsed() -> bool:
+	return _collapse_elapsed >= 0.0
+
+
+## Clears every pose at once (respawn).
+func stand_up() -> void:
+	_collapse_elapsed = -1.0
+	_flinch_time = -1.0
+	_roll_time = -1.0
+	_pitch = 0.0
+	_bank = 0.0
+	_last_velocity = Vector3.ZERO
+	transform = Transform3D.IDENTITY
+
+
+## Local axis that tips the top of the body towards `push` (backwards if zero).
+func _tilt_axis(push: Vector3) -> Vector3:
+	var parent_basis: Basis = get_parent_node_3d().global_basis.orthonormalized()
+	var flat: Vector3 = Vector3(push.x, 0.0, push.z)
+	if flat.length_squared() < 0.0001:
+		flat = parent_basis.z
+	return (parent_basis.inverse() * Vector3.UP.cross(flat.normalized())).normalized()
+
+
+func _process_collapse(delta: float) -> void:
+	_collapse_elapsed = minf(_collapse_elapsed + delta, collapse_time)
+	var t: float = _collapse_elapsed / maxf(collapse_time, 0.01)
+	# Falls like a tree: slow to tip over, fast into the ground.
+	var angle: float = deg_to_rad(90.0) * t * t
+	transform = Transform3D(Basis(_collapse_axis, angle), Vector3(0.0, sin(angle) * lying_height, 0.0))
+
+
+func _get_flinch(delta: float) -> Basis:
+	if _flinch_time < 0.0:
+		return Basis.IDENTITY
+	_flinch_time += delta
+	var amount: float = 0.0
+	if _flinch_time < flinch_out_time:
+		amount = ease(_flinch_time / flinch_out_time, 0.4)
+	else:
+		var back: float = (_flinch_time - flinch_out_time) / maxf(flinch_back_time, 0.01)
+		if back >= 1.0:
+			_flinch_time = -1.0
+			return Basis.IDENTITY
+		amount = 1.0 - smoothstep(0.0, 1.0, back)
+	return Basis(_flinch_axis, _flinch_angle * amount)
+
+
 func _physics_process(delta: float) -> void:
 	if body == null or delta <= 0.0:
+		return
+	if is_collapsed():
+		_process_collapse(delta)
 		return
 	var velocity: Vector3 = Vector3(body.velocity.x, 0.0, body.velocity.z)
 	var accel: Vector3 = (velocity - _last_velocity) / delta
@@ -121,7 +201,8 @@ func _physics_process(delta: float) -> void:
 		if t >= 1.0:
 			_roll_time = -1.0
 
-	transform = result
+	# Tilted from the feet, on top of everything else.
+	transform = Transform3D(_get_flinch(delta), Vector3.ZERO) * result
 
 
 ## Current lean in degrees (pitch, bank) for tests and debugging.

@@ -1,0 +1,75 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/world/fire_flicker.gd" id="1_flicker"]
+
+[sub_resource type="StandardMaterial3D" id="log_mat"]
+albedo_color = Color(0.13, 0.08, 0.05, 1)
+roughness = 1.0
+
+[sub_resource type="CylinderMesh" id="log_mesh"]
+material = SubResource("log_mat")
+top_radius = 0.07
+bottom_radius = 0.08
+height = 0.95
+
+[sub_resource type="StandardMaterial3D" id="flame_mat"]
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+vertex_color_use_as_albedo = true
+billboard_mode = 3
+billboard_keep_scale = true
+
+[sub_resource type="SphereMesh" id="flame_mesh"]
+material = SubResource("flame_mat")
+radius = 0.11
+height = 0.3
+radial_segments = 8
+rings = 4
+
+[sub_resource type="Gradient" id="flame_ramp"]
+offsets = PackedFloat32Array(0, 0.35, 1)
+colors = PackedColorArray(1, 0.65, 0.2, 0.7, 0.9, 0.25, 0.05, 0.45, 0.25, 0.03, 0, 0)
+
+[sub_resource type="Curve" id="flame_scale"]
+_data = [Vector2(0, 0.7), 0.0, 0.0, 0, 0, Vector2(0.25, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[node name="Campfire" type="Node3D"]
+
+[node name="Log1" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.17, -0.985, 0, 0.985, 0.17, 0.1, 0.09, 0)
+mesh = SubResource("log_mesh")
+
+[node name="Log2" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.5, -0.853, 0.147, 0, 0.17, 0.985, -0.866, -0.4925, 0.085, 0, 0.12, 0.08)
+mesh = SubResource("log_mesh")
+
+[node name="Log3" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.5, 0.853, -0.147, 0, 0.17, 0.985, 0.866, -0.4925, 0.085, 0, 0.15, -0.08)
+mesh = SubResource("log_mesh")
+
+[node name="Flames" type="CPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.18, 0)
+amount = 30
+lifetime = 0.7
+mesh = SubResource("flame_mesh")
+emission_shape = 1
+emission_sphere_radius = 0.14
+direction = Vector3(0, 1, 0)
+spread = 10.0
+gravity = Vector3(0, 1.2, 0)
+initial_velocity_min = 0.5
+initial_velocity_max = 1.1
+scale_amount_min = 0.7
+scale_amount_max = 1.3
+scale_amount_curve = SubResource("flame_scale")
+color_ramp = SubResource("flame_ramp")
+
+[node name="Light" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 0)
+light_color = Color(1, 0.55, 0.22, 1)
+light_energy = 1.6
+shadow_enabled = true
+omni_range = 9.0
+script = ExtResource("1_flicker")

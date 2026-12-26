@@ -71,7 +71,9 @@ func _physics_process(_delta: float) -> bool:
 			var cam: Camera3D = main.get_node("MainCamera")
 			var cam_fwd: Vector3 = -cam.global_basis.z; cam_fwd.y = 0
 			var cang: float = rad_to_deg(cam_fwd.normalized().angle_to(to_t.normalized()))
-			check("camera_tracks_target", cang < 25.0, "angle=%.1f campos=%s" % [cang, cam.global_position])
+			# Locked on, the camera looks past the hero's shoulder on purpose.
+			var off: float = absf(cang - absf(player.camera.lock_on_shoulder_degrees))
+			check("camera_tracks_target", off < 25.0, "angle=%.1f campos=%s" % [cang, cam.global_position])
 			var dist: float = cam.global_position.distance_to(player.global_position + Vector3(0,1.7,0))
 			check("camera_distance", dist > 3.0 and dist < 5.5, "dist=%.2f" % dist)
 			t.get_node("%HealthComponent").take_damage(999)

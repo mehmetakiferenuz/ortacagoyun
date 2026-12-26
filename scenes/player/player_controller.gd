@@ -48,13 +48,17 @@ extends CharacterBody3D
 ## Dodge with no movement input: a short hop backwards instead of a roll.
 @export_range(0.0, 1.0) var backstep_distance_factor: float = 0.6
 
+@export_group("Getting hit")
+## How far the body rocks away from an unblocked blow (degrees).
+@export var hit_flinch_degrees: float = 14.0
+
 @onready var health: HealthComponent = %HealthComponent
 @onready var stamina: StaminaComponent = %StaminaComponent
 @onready var lock_on: LockOnComponent = %LockOnComponent
 @onready var camera: ThirdPersonCameraComponent = %ThirdPersonCameraComponent
 @onready var combat: PlayerCombat = %PlayerCombat
 @onready var knockback: KnockbackComponent = %KnockbackComponent
-@onready var body_motion: PlayerBodyMotion = %Model
+@onready var body_motion: BodyMotionComponent = %Model
 @onready var visual: Node3D = %Visual
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -74,6 +78,7 @@ func _ready() -> void:
 	stamina.stamina_changed.connect(_on_stamina_changed)
 	stamina.exhausted.connect(_on_stamina_exhausted)
 	lock_on.target_changed.connect(_on_lock_on_target_changed)
+	combat.staggered.connect(_on_staggered)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -284,6 +289,12 @@ func _on_lock_on_target_changed(target: Node3D) -> void:
 	Events.lock_on_target_changed.emit(target)
 
 
+func _on_staggered() -> void:
+	body_motion.play_flinch(knockback.velocity, hit_flinch_degrees)
+
+
 func _on_died() -> void:
 	lock_on.release()
+	combat.die()
+	body_motion.collapse(knockback.velocity)
 	Events.player_died.emit()

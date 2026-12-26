@@ -53,6 +53,7 @@ enum State { IDLE, WINDUP, ACTIVE, RECOVERY, STAGGER, GUARD_BROKEN, CHARGING }
 @export_group("Sword poses (pivot rotation, degrees)")
 @export var rest_pose: Vector3 = Vector3(-50.0, -10.0, 0.0)
 @export var block_pose: Vector3 = Vector3(-10.0, 0.0, 80.0)
+@export var dead_pose: Vector3 = Vector3(0.0, 0.0, -165.0)
 @export var block_pose_time: float = 0.12
 
 @export_group("Blade contact")
@@ -103,6 +104,9 @@ var _external_lock: bool = false
 var _pose_tween: Tween = null
 ## Extra upward tilt of the resting sword so it does not sink into things.
 var _rest_lift: float = 0.0
+## The last swing was stopped by a target; the next one must pull free first.
+var _blade_in_target: bool = false
+var _recoil_quat: Quaternion = Quaternion.IDENTITY
 
 
 func _ready() -> void:
@@ -193,6 +197,12 @@ func get_lunge_speed() -> float:
 		return 0.0
 	var t: float = clampf(elapsed / window, 0.0, 1.0)
 	return current_attack.lunge_speed * lunge_peak_scale * sin(t * PI)
+
+
+## The hero was killed: the sword drops to his side.
+func die() -> void:
+	_interrupt(State.IDLE)
+	_tween_pose(dead_pose, 0.5, Tween.EASE_IN)
 
 
 ## Cancels an attack in recovery (used when the hero rolls out of it).
@@ -303,17 +313,37 @@ func _try_start_buffered(chaining: bool) -> bool:
 
 
 func _start_attack(attack: AttackData) -> void:
+	var pull_free: bool = _blade_in_target and state == State.RECOVERY
+	_blade_in_target = false
 	_end_swing()
 	current_attack = attack
 	current_power = 1.0
 	_set_state(State.WINDUP)
 	# Slow, heavy lift: fast at first, easing into the top of the windup.
-	_tween_pose(attack.windup_pose, attack.windup_time, Tween.EASE_OUT)
+	if pull_free:
+		_pull_free_into(attack)
+	else:
+		_tween_pose(attack.windup_pose, attack.windup_time, Tween.EASE_OUT)
 	attack_started.emit(attack)
+
+
+## Chaining out of a blow that landed: the sword first springs back and up out of
+## the target, then goes over into the next windup. Swinging straight to the next
+## windup would drag it through the target's body.
+func _pull_free_into(attack: AttackData) -> void:
+	var lift: Quaternion = _lifted(_recoil_quat)
+	var time: float = attack.windup_time
+	var tween: Tween = _new_pose_tween()
+	_append_slerp(tween, sword_pivot.quaternion, _recoil_quat, time * 0.15, Tween.EASE_OUT)
+	_append_slerp(tween, _recoil_quat, lift, time * 0.4, Tween.EASE_IN_OUT)
+	_append_slerp(tween, lift, _quat_of(attack.windup_pose), time * 0.4, Tween.EASE_IN_OUT)
+	# Same pose, written as the angles the strike starts from.
+	tween.tween_callback(func() -> void: sword_pivot.rotation_degrees = attack.windup_pose)
 
 
 func _enter_active(power: float) -> void:
 	current_power = power
+	_blade_in_target = false
 	_set_state(State.ACTIVE)
 	# The blade accelerates through the arc.
 	_tween_pose(current_attack.strike_pose, current_attack.active_time, Tween.EASE_IN)
@@ -382,6 +412,7 @@ func _spawn_block_effect() -> void:
 
 func _on_hurtbox_hit_received(hit: HitData) -> void:
 	if is_blocking() and _is_in_block_arc(hit):
+		hit.blocked = true
 		var cost: float = hit.damage * block_stamina_per_damage
 		if stamina.has_stamina(cost):
 			stamina.drain(cost)
@@ -403,8 +434,8 @@ func _on_hurtbox_hit_received(hit: HitData) -> void:
 		guard_broken.emit()
 		return
 
+	knockback.apply(hit.knockback)  # before the damage: a killing blow decides which way he falls
 	health.take_damage(hit.damage)
-	knockback.apply(hit.knockback)
 	if not health.is_dead():
 		_interrupt(State.STAGGER)
 		_tween_pose(rest_pose + Vector3(25.0, 0.0, 0.0), 0.15, Tween.EASE_OUT)
@@ -450,10 +481,9 @@ func _on_blade_stopped(contact_rotation_degrees: Vector3, _contact_point: Vector
 	# Pull the blade straight up (in its own vertical plane), so it leaves the
 	# target upwards instead of sweeping sideways through it.
 	var recoil_q: Quaternion = _quat_of(recoil)
-	var lift_q: Quaternion = recoil_q
-	var blade_dir: Vector3 = (recoil_q * Vector3.UP).normalized()
-	if blade_dir.dot(Vector3.UP) > -0.95:
-		lift_q = (Quaternion(blade_dir, Vector3.UP) * recoil_q).normalized()
+	var lift_q: Quaternion = _lifted(recoil_q)
+	_recoil_quat = recoil_q
+	_blade_in_target = true
 	var rest: Vector3 = _clear_rest_pose()
 	var settle_time: float = maxf(current_attack.recovery_time - blade_bite_time
 			- blade_recoil_time - blade_lift_time, 0.12)
@@ -466,10 +496,18 @@ func _on_blade_stopped(contact_rotation_degrees: Vector3, _contact_point: Vector
 	tween.tween_callback(func() -> void: sword_pivot.rotation_degrees = rest)
 
 
+## The same pose with the blade raised upright, in its own vertical plane.
+func _lifted(from: Quaternion) -> Quaternion:
+	var blade_dir: Vector3 = (from * Vector3.UP).normalized()
+	if blade_dir.dot(Vector3.UP) <= -0.95:
+		return from
+	return (Quaternion(blade_dir, Vector3.UP) * from).normalized()
+
+
 ## While idle, raise the resting sword just enough that it never sinks into an
 ## enemy or a wall the hero walks up to.
 func _update_rest_clearance(delta: float) -> void:
-	if _was_blocking:
+	if _was_blocking or health.is_dead():
 		return
 	if _pose_tween != null and _pose_tween.is_running():
 		_rest_lift = -1.0  # the tween owns the sword for now
