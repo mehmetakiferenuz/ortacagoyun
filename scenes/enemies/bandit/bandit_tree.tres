@@ -1,0 +1,98 @@
+[gd_resource type="BehaviorTree" format=3]
+
+[ext_resource type="Script" path="res://scripts/ai/tasks/wait_while_stunned.gd" id="1_56yhg"]
+[ext_resource type="Script" path="res://scripts/ai/tasks/evade_attack.gd" id="2_6o1ro"]
+[ext_resource type="Script" path="res://scripts/ai/tasks/has_target.gd" id="3_fcyp7"]
+[ext_resource type="Script" path="res://scripts/ai/tasks/react_to_sighting.gd" id="4_oyssm"]
+[ext_resource type="Script" path="res://scripts/ai/tasks/approach_target.gd" id="5_4ftol"]
+[ext_resource type="Script" path="res://scripts/ai/tasks/circle_target.gd" id="6_fywey"]
+[ext_resource type="Script" path="res://scripts/components/attack_data.gd" id="7_apqvm"]
+[ext_resource type="Resource" path="res://scenes/enemies/bandit/attacks/slash.tres" id="8_q3q8l"]
+[ext_resource type="Script" path="res://scripts/ai/tasks/perform_attack.gd" id="9_w4g0j"]
+[ext_resource type="Resource" path="res://scenes/enemies/bandit/attacks/backslash.tres" id="10_7spee"]
+[ext_resource type="Resource" path="res://scenes/enemies/bandit/attacks/chop.tres" id="11_w0x41"]
+[ext_resource type="Script" path="res://scripts/ai/tasks/back_off.gd" id="12_lxyvk"]
+[ext_resource type="Script" path="res://scripts/ai/tasks/guard_post.gd" id="13_hcpqe"]
+
+[sub_resource type="BTAction" id="BTAction_uasx2"]
+script = ExtResource("1_56yhg")
+
+[sub_resource type="BTAction" id="BTAction_qjpxo"]
+script = ExtResource("2_6o1ro")
+
+[sub_resource type="BTCondition" id="BTCondition_4n55y"]
+script = ExtResource("3_fcyp7")
+
+[sub_resource type="BTAction" id="BTAction_258vh"]
+script = ExtResource("4_oyssm")
+
+[sub_resource type="BTAction" id="BTAction_5j4s6"]
+script = ExtResource("5_4ftol")
+
+[sub_resource type="BTAction" id="BTAction_17kif"]
+script = ExtResource("6_fywey")
+metadata/_weight_ = 2.0
+
+[sub_resource type="BTAlwaysSucceed" id="BTAlwaysSucceed_8rd3l"]
+metadata/_weight_ = 1.0
+
+[sub_resource type="BTProbabilitySelector" id="BTProbabilitySelector_mo24g"]
+custom_name = "Circle first, or go straight in"
+children = [SubResource("BTAction_17kif"), SubResource("BTAlwaysSucceed_8rd3l")]
+
+[sub_resource type="BTAction" id="BTAction_7qp11"]
+script = ExtResource("5_4ftol")
+distance = 2.3
+run_beyond = 3.6
+give_up_time = 2.5
+
+[sub_resource type="BTAction" id="BTAction_od1wv"]
+script = ExtResource("9_w4g0j")
+combo = Array[ExtResource("7_apqvm")]([ExtResource("8_q3q8l")])
+metadata/_weight_ = 1.0
+
+[sub_resource type="BTAction" id="BTAction_l8ebr"]
+script = ExtResource("9_w4g0j")
+combo = Array[ExtResource("7_apqvm")]([ExtResource("8_q3q8l"), ExtResource("10_7spee")])
+metadata/_weight_ = 1.3
+
+[sub_resource type="BTAction" id="BTAction_exypm"]
+script = ExtResource("9_w4g0j")
+combo = Array[ExtResource("7_apqvm")]([ExtResource("11_w0x41")])
+metadata/_weight_ = 0.8
+
+[sub_resource type="BTProbabilitySelector" id="BTProbabilitySelector_w6ean"]
+custom_name = "Pick an attack"
+children = [SubResource("BTAction_od1wv"), SubResource("BTAction_l8ebr"), SubResource("BTAction_exypm")]
+
+[sub_resource type="BTAction" id="BTAction_oc3jf"]
+script = ExtResource("12_lxyvk")
+metadata/_weight_ = 2.0
+
+[sub_resource type="BTAlwaysSucceed" id="BTAlwaysSucceed_ln4fl"]
+metadata/_weight_ = 1.0
+
+[sub_resource type="BTProbabilitySelector" id="BTProbabilitySelector_0pr13"]
+custom_name = "Back off, or press on"
+children = [SubResource("BTAction_oc3jf"), SubResource("BTAlwaysSucceed_ln4fl")]
+
+[sub_resource type="BTSequence" id="BTSequence_oktm3"]
+custom_name = "One round of fighting"
+children = [SubResource("BTAction_258vh"), SubResource("BTAction_5j4s6"), SubResource("BTProbabilitySelector_mo24g"), SubResource("BTAction_7qp11"), SubResource("BTProbabilitySelector_w6ean"), SubResource("BTProbabilitySelector_0pr13")]
+
+[sub_resource type="BTAlwaysSucceed" id="BTAlwaysSucceed_xlbyp"]
+children = [SubResource("BTSequence_oktm3")]
+
+[sub_resource type="BTDynamicSequence" id="BTDynamicSequence_3fgdb"]
+custom_name = "Fight"
+children = [SubResource("BTCondition_4n55y"), SubResource("BTAlwaysSucceed_xlbyp")]
+
+[sub_resource type="BTAction" id="BTAction_cmdg0"]
+script = ExtResource("13_hcpqe")
+
+[sub_resource type="BTDynamicSelector" id="BTDynamicSelector_vu485"]
+children = [SubResource("BTAction_uasx2"), SubResource("BTAction_qjpxo"), SubResource("BTDynamicSequence_3fgdb"), SubResource("BTAction_cmdg0")]
+
+[resource]
+description = "Haydut: sersemse bekler, darbeden kaçar, oyuncuyu görürse dövüşür, yoksa nöbet yerinde durur."
+root_task = SubResource("BTDynamicSelector_vu485")

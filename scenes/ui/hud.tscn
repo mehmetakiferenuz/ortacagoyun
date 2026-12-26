@@ -99,3 +99,28 @@ Shift + yön + Sol tık: koşarken saldırı
 Sağ tık (basılı tut): blok, saldırı değil
 Space: yuvarlan (yönsüz: geri sıçra)
 Shift: koş   ·   Orta tık / Tab: hedef kilitle"
+
+[node name="DeathScreen" type="ColorRect" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.03, 0.01, 0.01, 0.6)
+
+[node name="DeathLabel" type="Label" parent="DeathScreen"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.7, 0.12, 0.08, 1)
+theme_override_font_sizes/font_size = 72
+text = "Öldün"
+horizontal_alignment = 1
+vertical_alignment = 1

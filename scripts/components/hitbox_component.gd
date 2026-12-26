@@ -156,8 +156,9 @@ func _sweep_blade() -> void:
 			var point: Vector3 = _contact_point(contact_xform, hurtbox)
 			var swing_dir: Vector3 = point - before_xform * (contact_xform.affine_inverse() * point)
 			var hit: HitData = _build_hit(hurtbox, point, swing_dir)
-			if hurtbox.receive_hit(hit):
-				hit_landed.emit(hurtbox, hit)
+			if not hurtbox.receive_hit(hit):
+				continue  # rolled through it (i-frames) or already dead: the blade flies on
+			hit_landed.emit(hurtbox, hit)
 			if hurtbox.stops_blade and not stopped:
 				stopped = true
 				stop_point = point

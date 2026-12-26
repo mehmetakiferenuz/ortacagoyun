@@ -18,7 +18,14 @@ extends Node
 ## Higher = camera snaps behind the player faster while locked.
 @export var lock_on_turn_speed: float = 8.0
 
+## While locked on, the camera looks past the hero's shoulder from this far to the
+## side (negative = left shoulder, away from his sword), so his broad back does not
+## hide what the enemy is about to do.
+@export var lock_on_shoulder_degrees: float = -32.0
+
 var _yaw: float = 0.0
+## Part of _yaw that currently comes from the shoulder view (radians).
+var _shoulder: float = 0.0
 var _pitch: float = 0.0
 ## The Phantom Camera builds its spring arm in its own _ready(); wait for it.
 var _camera_ready: bool = false
@@ -56,6 +63,7 @@ func _process(delta: float) -> void:
 	if _is_locked():
 		_track_target(delta)
 	else:
+		_shoulder = lerpf(_shoulder, 0.0, 1.0 - exp(-lock_on_turn_speed * delta))
 		var stick: Vector2 = Input.get_vector(&"look_left", &"look_right", &"look_up", &"look_down")
 		_yaw -= deg_to_rad(stick.x * stick_sensitivity * delta)
 		_pitch -= deg_to_rad(stick.y * stick_sensitivity * delta)
@@ -63,13 +71,14 @@ func _process(delta: float) -> void:
 
 
 ## Horizontal camera yaw in radians; the player moves relative to this.
+## The shoulder view is left out, so "forward" still leads straight to the target.
 func get_yaw() -> float:
-	return _yaw
+	return _yaw - _shoulder
 
 
 ## Flat forward direction of the camera (for movement and target picking).
 func get_flat_forward() -> Vector3:
-	return Vector3(-sin(_yaw), 0.0, -cos(_yaw))
+	return Vector3(-sin(get_yaw()), 0.0, -cos(get_yaw()))
 
 
 func _track_target(delta: float) -> void:
@@ -80,7 +89,9 @@ func _track_target(delta: float) -> void:
 		return
 	var target_yaw: float = atan2(-to_target.x, -to_target.z)
 	var weight: float = 1.0 - exp(-lock_on_turn_speed * delta)
-	_yaw = lerp_angle(_yaw, target_yaw, weight)
+	var shoulder: float = deg_to_rad(lock_on_shoulder_degrees)
+	_shoulder = lerpf(_shoulder, shoulder, weight)
+	_yaw = lerp_angle(_yaw, target_yaw + shoulder, weight)
 	_pitch = lerpf(_pitch, deg_to_rad(lock_on_pitch_degrees), weight)
 
 
