@@ -17,6 +17,8 @@ signal hit_landed(attacker: Node3D, target: Node3D, damage: float)
 signal enemy_killed(enemy: Node3D)
 signal lock_on_target_changed(target: Node3D)  # null when lock-on is released
 signal spell_cast(spell_id: StringName)
+## The player asked for a spell without enough mana for it.
+signal spell_denied(spell_id: StringName)
 
 # --- Story / quests ---
 signal story_flag_changed(flag: StringName, value: Variant)

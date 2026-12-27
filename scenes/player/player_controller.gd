@@ -2,7 +2,7 @@ class_name PlayerController
 extends CharacterBody3D
 ## The hero: a 2 m peasant carrying a zweihander.
 ## Handles locomotion (walk, sprint, dodge roll), facing and lock-on, and feeds
-## input to PlayerCombat. Health, stamina, camera, targeting, combat and the
+## input to PlayerCombat. Health, stamina, mana, spells, camera, targeting, combat and the
 ## procedural body motion live in child components.
 ##
 ## The movement is tuned to feel heavy: the hero has to turn before he can run
@@ -26,6 +26,8 @@ extends CharacterBody3D
 @export var attack_turn_speed: float = 4.0
 ## Turn speed towards the enemy while winding up a finisher.
 @export var finisher_turn_speed: float = 14.0
+## Turn speed while gathering a spell.
+@export var cast_turn_speed: float = 9.0
 ## Speed multiplier when asked to move straight away from where the body faces.
 ## The hero turns first and only then picks up speed.
 @export_range(0.0, 1.0) var reverse_speed_factor: float = 0.3
@@ -61,6 +63,8 @@ extends CharacterBody3D
 
 @onready var health: HealthComponent = %HealthComponent
 @onready var stamina: StaminaComponent = %StaminaComponent
+@onready var mana: ManaComponent = %ManaComponent
+@onready var spells: SpellCasterComponent = %SpellCasterComponent
 @onready var lock_on: LockOnComponent = %LockOnComponent
 @onready var camera: ThirdPersonCameraComponent = %ThirdPersonCameraComponent
 @onready var combat: PlayerCombat = %PlayerCombat
@@ -87,6 +91,9 @@ func _ready() -> void:
 	health.died.connect(_on_died)
 	stamina.stamina_changed.connect(_on_stamina_changed)
 	stamina.exhausted.connect(_on_stamina_exhausted)
+	mana.mana_changed.connect(_on_mana_changed)
+	spells.cast_denied.connect(_on_cast_denied)
+	spells.cast_released.connect(_on_cast_released)
 	lock_on.target_changed.connect(_on_lock_on_target_changed)
 	combat.staggered.connect(_on_staggered)
 	combat.hit_shrugged_off.connect(_on_hit_shrugged_off)
@@ -105,6 +112,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"attack_heavy"):
 		_dodge_buffer_left = 0.0
 		combat.request_attack(&"heavy")
+	elif event.is_action_pressed(&"cast_spell"):
+		_dodge_buffer_left = 0.0
+		combat.request_attack(&"spell")
 
 
 func _physics_process(delta: float) -> void:
@@ -137,6 +147,8 @@ func _physics_process(delta: float) -> void:
 		_apply_horizontal(Vector3.ZERO, deceleration, delta)
 	elif combat.is_attacking():
 		_process_attack_movement(delta)
+	elif combat.is_casting():
+		_process_cast_movement(delta)
 	else:
 		_process_locomotion(delta)
 
@@ -243,10 +255,23 @@ func _process_attack_movement(delta: float) -> void:
 	_apply_horizontal(lunge, acceleration * 2.0, delta)
 
 
+## Stands his ground while casting and turns to where the spell should go: the
+## locked enemy, the direction held on the stick, or where the camera looks.
+func _process_cast_movement(delta: float) -> void:
+	if combat.can_turn_while_casting():
+		var aim: Vector3 = get_move_direction()
+		if lock_on.is_locked():
+			aim = lock_on.current_target.global_position - global_position
+		elif aim == Vector3.ZERO:
+			aim = camera.get_flat_forward()
+		_face(aim, cast_turn_speed, delta)
+	_apply_horizontal(Vector3.ZERO, deceleration, delta)
+
+
 ## Rolls now, or as soon as the swing in progress lets go of the hero.
 func _request_dodge() -> void:
 	combat.clear_buffered_attack()
-	if combat.is_attacking() and not combat.can_dodge():
+	if (combat.is_attacking() or combat.is_casting()) and not combat.can_dodge():
 		_dodge_buffer_left = dodge_buffer_time
 		return
 	_try_dodge()
@@ -313,6 +338,19 @@ func _on_health_changed(current: float, maximum: float) -> void:
 
 func _on_stamina_changed(current: float, maximum: float) -> void:
 	Events.player_stamina_changed.emit(current, maximum)
+
+
+func _on_mana_changed(current: float, maximum: float) -> void:
+	Events.player_mana_changed.emit(current, maximum)
+
+
+func _on_cast_denied(spell: SpellData) -> void:
+	Events.spell_denied.emit(spell.id)
+
+
+## His whole weight goes into the gesture.
+func _on_cast_released(spell: SpellData) -> void:
+	body_motion.play_flinch(get_facing(), spell.body_thrust_degrees)
 
 
 func _on_stamina_exhausted() -> void:

@@ -1,0 +1,65 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scenes/player/spells/fire_wave.gd" id="1_wave"]
+[ext_resource type="Shader" path="res://assets/vfx/fire_wave.gdshader" id="2_fire"]
+[ext_resource type="Shader" path="res://assets/vfx/scorch.gdshader" id="3_scorch"]
+
+[sub_resource type="ShaderMaterial" id="fire_mat"]
+render_priority = 1
+shader = ExtResource("2_fire")
+
+[sub_resource type="ShaderMaterial" id="scorch_mat"]
+render_priority = -1
+shader = ExtResource("3_scorch")
+
+[sub_resource type="StandardMaterial3D" id="ember_mat"]
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+vertex_color_use_as_albedo = true
+billboard_mode = 3
+billboard_keep_scale = true
+
+[sub_resource type="QuadMesh" id="ember_mesh"]
+material = SubResource("ember_mat")
+size = Vector2(0.05, 0.05)
+
+[sub_resource type="Gradient" id="ember_ramp"]
+offsets = PackedFloat32Array(0, 0.4, 1)
+colors = PackedColorArray(1, 0.8, 0.35, 1, 1, 0.4, 0.08, 0.9, 0.3, 0.04, 0, 0)
+
+[node name="FireWave" type="Node3D"]
+script = ExtResource("1_wave")
+
+[node name="Flames" type="MeshInstance3D" parent="."]
+unique_name_in_owner = true
+material_override = SubResource("fire_mat")
+cast_shadow = 0
+
+[node name="Scorch" type="MeshInstance3D" parent="."]
+unique_name_in_owner = true
+material_override = SubResource("scorch_mat")
+cast_shadow = 0
+
+[node name="Embers" type="CPUParticles3D" parent="."]
+unique_name_in_owner = true
+amount = 70
+lifetime = 0.9
+randomness = 0.6
+mesh = SubResource("ember_mesh")
+emission_shape = 5
+direction = Vector3(0, 1, 0)
+spread = 40.0
+gravity = Vector3(0, 1.5, 0)
+initial_velocity_min = 1.0
+initial_velocity_max = 3.6
+damping_min = 1.0
+damping_max = 2.0
+scale_amount_min = 0.5
+scale_amount_max = 1.3
+color_ramp = SubResource("ember_ramp")
+
+[node name="Light" type="OmniLight3D" parent="."]
+unique_name_in_owner = true
+light_color = Color(1, 0.5, 0.18, 1)
+omni_range = 7.5
