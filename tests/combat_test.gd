@@ -155,7 +155,7 @@ func _run() -> void:
 	# --- Block from the front --------------------------------------------------------
 	reset_positions()
 	Input.action_press(&"block")
-	await frames(3)
+	await frames(16)  # a held guard, past the timed-block window
 	check("blocking", combat.is_blocking())
 	hit = HitData.new()
 	hit.attacker = dummy

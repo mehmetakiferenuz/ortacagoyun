@@ -25,8 +25,10 @@ enum State { IDLE, WINDUP, ACTIVE, RECOVERY, RECOIL, FLINCH, STAGGER, DEAD }
 @export var stagger_time: float = 0.95
 
 @export_group("Attacking")
-## Seconds the weapon is thrown back after hitting a raised guard.
-@export var recoil_time: float = 0.85
+## Seconds the weapon is thrown back after hitting a guard that was simply held.
+@export var recoil_time: float = 0.35
+## The same after a timed block: wide open for a counter.
+@export var parried_recoil_time: float = 1.2
 ## The enemy stops turning this long before the blow falls, so it can be dodged.
 @export var commit_time: float = 0.18
 ## Peak of the lunge curve relative to the attack's lunge_speed.
@@ -45,6 +47,8 @@ enum State { IDLE, WINDUP, ACTIVE, RECOVERY, RECOIL, FLINCH, STAGGER, DEAD }
 ## Layers the raised weapon keeps out of (world + player body).
 @export_flags_3d_physics var guard_clearance_mask: int = 3
 @export var recoil_pose: Vector3 = Vector3(35.0, 0.0, -35.0)
+## Thrown much further back by a timed block.
+@export var parried_pose: Vector3 = Vector3(70.0, 0.0, -50.0)
 @export var stagger_pose: Vector3 = Vector3(20.0, 0.0, -75.0)
 @export var dead_pose: Vector3 = Vector3(0.0, 0.0, -150.0)
 
@@ -74,6 +78,7 @@ var _queue: Array[AttackData] = []
 var _since_hit: float = 0.0
 var _on_guard: bool = false
 var _last_hit_blocked: bool = false
+var _last_hit_parried: bool = false
 ## The guard is currently pulled back because the player is too close.
 var _guard_is_close: bool = false
 var _pose_tween: Tween = null
@@ -208,7 +213,7 @@ func _physics_process(delta: float) -> void:
 			elif _state_time >= current_attack.recovery_time:
 				_back_to_idle(0.0)
 		State.RECOIL:
-			if _state_time >= recoil_time:
+			if _state_time >= (parried_recoil_time if _last_hit_parried else recoil_time):
 				_back_to_idle(0.3)
 		State.FLINCH:
 			if _state_time >= flinch_time:
@@ -230,6 +235,7 @@ func _enter_active() -> void:
 	_kill_pose_tween()
 	weapon_pivot.rotation_degrees = current_attack.windup_pose
 	_last_hit_blocked = false
+	_last_hit_parried = false
 	hitbox.activate(current_attack)
 	if state != State.ACTIVE:
 		return  # already touching the target: the blow is over
@@ -282,6 +288,7 @@ func _update_tell() -> void:
 
 func _on_hitbox_hit_landed(hurtbox: HurtboxComponent, hit: HitData) -> void:
 	_last_hit_blocked = hit.blocked
+	_last_hit_parried = hit.parried
 	var target: Node3D = hurtbox.owner as Node3D
 	if hit.blocked:
 		attack_blocked.emit(hit)
@@ -303,7 +310,7 @@ func _on_blade_stopped(contact_rotation_degrees: Vector3, _contact_point: Vector
 	if _last_hit_blocked:
 		_queue.clear()
 		_set_state(State.RECOIL)
-		_slerp_pose(recoil_pose, 0.22, Tween.EASE_OUT)
+		_slerp_pose(parried_pose if _last_hit_parried else recoil_pose, 0.22, Tween.EASE_OUT)
 		return
 
 	_set_state(State.RECOVERY)

@@ -12,6 +12,8 @@ signal attack_started(attack: AttackData)
 signal attack_hit(target: Node3D, hit: HitData)
 signal charge_released(power: float)
 signal hit_blocked(hit: HitData)
+## The guard went up just before the blow: no harm done, a counter is open.
+signal hit_parried(hit: HitData)
 signal guard_broken
 signal staggered
 ## A blow landed but the swing was too heavy to be stopped by it.
@@ -25,6 +27,8 @@ enum State { IDLE, WINDUP, ACTIVE, RECOVERY, STAGGER, GUARD_BROKEN, CHARGING }
 @export var heavy_attack: AttackData
 ## Attack used when the light button is pressed while sprinting.
 @export var sprint_attack: AttackData
+## Quick answer: the light button shortly after a timed block.
+@export var counter_attack: AttackData
 ## How long a button press is remembered while busy (seconds).
 @export var input_buffer_time: float = 0.35
 ## Peak of the lunge curve relative to the attack's lunge_speed. The step
@@ -48,6 +52,22 @@ enum State { IDLE, WINDUP, ACTIVE, RECOVERY, STAGGER, GUARD_BROKEN, CHARGING }
 @export var guard_break_time: float = 1.1
 ## Sparks when steel meets steel on a block.
 @export var block_effect: PackedScene
+
+@export_group("Timed block")
+## A blow that lands within this long after the block button goes down is
+## parried: no damage and no stamina lost.
+@export var parry_window: float = 0.2
+## Pressing again within this long halves the window, so mashing does not work.
+@export var parry_spam_time: float = 0.5
+## The window never shrinks below this.
+@export var parry_window_min: float = 0.07
+## How long the counter attack stays available after a timed block.
+@export var counter_window: float = 0.9
+@export var parry_hit_stop: float = 0.12
+## The hero's blade glints while the counter is open.
+@export var sword_mesh: MeshInstance3D
+@export var counter_glint_color: Color = Color(1.0, 0.85, 0.55)
+@export var counter_glint_energy: float = 1.6
 
 @export_group("Getting hit")
 @export var stagger_time: float = 0.4
@@ -103,6 +123,12 @@ var _buffer_left: float = 0.0
 var _block_held: bool = false
 var _heavy_held: bool = false
 var _was_blocking: bool = false
+## Time left in which the raised guard parries.
+var _parry_left: float = 0.0
+var _current_parry_window: float = 0.0
+var _since_block_press: float = INF
+var _counter_left: float = 0.0
+var _sword_material: StandardMaterial3D = null
 ## Set by the controller while something else owns the body (dodge roll).
 var _external_lock: bool = false
 var _pose_tween: Tween = null
@@ -118,6 +144,12 @@ func _ready() -> void:
 	hitbox.blade_stopped.connect(_on_blade_stopped)
 	hurtbox.hit_received.connect(_on_hurtbox_hit_received)
 	sword_pivot.rotation_degrees = rest_pose
+	if sword_mesh != null:
+		_sword_material = (sword_mesh.get_active_material(0) as StandardMaterial3D).duplicate()
+		_sword_material.emission_enabled = true
+		_sword_material.emission = counter_glint_color
+		_sword_material.emission_energy_multiplier = 0.0
+		sword_mesh.material_override = _sword_material
 
 
 # --- Input from the controller ---------------------------------------------
@@ -135,6 +167,8 @@ func clear_buffered_attack() -> void:
 
 
 func set_block_held(held: bool) -> void:
+	if held and not _block_held:
+		_open_parry_window()
 	_block_held = held
 
 
@@ -166,7 +200,18 @@ func get_charge_ratio() -> float:
 
 
 func is_blocking() -> bool:
-	return state == State.IDLE and _block_held and not _external_lock
+	# A quick tap keeps the guard up until its parry window has passed.
+	return state == State.IDLE and (_block_held or _parry_left > 0.0) and not _external_lock
+
+
+## True while a blow would be parried instead of merely blocked.
+func is_parrying() -> bool:
+	return is_blocking() and _parry_left > 0.0
+
+
+## True while the light button would answer with the counter attack.
+func can_counter() -> bool:
+	return _counter_left > 0.0 and counter_attack != null
 
 
 ## Stunned states take all control away from the player.
@@ -241,6 +286,10 @@ func cancel_attack() -> void:
 
 func _physics_process(delta: float) -> void:
 	_state_time += delta
+	_since_block_press += delta
+	_parry_left = maxf(_parry_left - delta, 0.0)
+	_counter_left = maxf(_counter_left - delta, 0.0)
+	_update_glint()
 	if _buffer_left > 0.0:
 		_buffer_left -= delta
 		if _buffer_left <= 0.0:
@@ -304,7 +353,12 @@ func _process_charging() -> void:
 func _try_start_buffered(chaining: bool) -> bool:
 	var attack: AttackData = null
 	var next_index: int = -1
+	if can_counter() and not chaining and _buffered_attack != &"heavy":
+		_buffered_attack = &"counter"
 	match _buffered_attack:
+		&"counter":
+			attack = counter_attack
+			next_index = 1  # a following light attack goes on with the combo finisher
 		&"heavy":
 			attack = heavy_attack
 		&"sprint":
@@ -329,6 +383,7 @@ func _try_start_buffered(chaining: bool) -> bool:
 	_buffered_attack = &""
 	_buffer_left = 0.0
 	_combo_index = next_index
+	_counter_left = 0.0
 	_start_attack(attack)
 	return true
 
@@ -343,6 +398,11 @@ func _start_attack(attack: AttackData) -> void:
 	# Slow, heavy lift: fast at first, easing into the top of the windup.
 	if pull_free:
 		_pull_free_into(attack)
+	elif attack == counter_attack:
+		# Straight out of the guard, the shortest way round.
+		var tween: Tween = _new_pose_tween()
+		_append_slerp(tween, sword_pivot.quaternion, _quat_of(attack.windup_pose), attack.windup_time * 0.9, Tween.EASE_OUT)
+		tween.tween_callback(func() -> void: sword_pivot.rotation_degrees = attack.windup_pose)
 	else:
 		_tween_pose(attack.windup_pose, attack.windup_time, Tween.EASE_OUT)
 	attack_started.emit(attack)
@@ -397,6 +457,35 @@ func _set_state(new_state: State) -> void:
 
 # --- Blocking -----------------------------------------------------------------
 
+## Each fresh press gives a short window; pressing in a hurry shrinks it.
+func _open_parry_window() -> void:
+	if _since_block_press < parry_spam_time:
+		_current_parry_window = maxf(_current_parry_window * 0.5, parry_window_min)
+	else:
+		_current_parry_window = parry_window
+	_since_block_press = 0.0
+	_parry_left = _current_parry_window
+
+
+func _parry(hit: HitData) -> void:
+	hit.blocked = true
+	hit.parried = true
+	_parry_left = 0.0
+	_since_block_press = INF  # a clean parry wipes the mashing penalty
+	_counter_left = counter_window
+	_spawn_block_effect(1.7)
+	HitStop.freeze(parry_hit_stop)
+	_shake(2.5)
+	hit_parried.emit(hit)
+
+
+func _update_glint() -> void:
+	if _sword_material == null:
+		return
+	var left: float = _counter_left / counter_window if counter_window > 0.0 else 0.0
+	_sword_material.emission_energy_multiplier = counter_glint_energy * sqrt(left)
+
+
 func _update_blocking() -> void:
 	var blocking: bool = is_blocking()
 	if blocking != _was_blocking:
@@ -418,7 +507,7 @@ func _is_in_block_arc(hit: HitData) -> bool:
 	return rad_to_deg(forward.normalized().angle_to(to_attacker)) <= block_angle_degrees
 
 
-func _spawn_block_effect() -> void:
+func _spawn_block_effect(size: float = 1.0) -> void:
 	if block_effect == null:
 		return
 	var effect: Node3D = block_effect.instantiate() as Node3D
@@ -426,13 +515,16 @@ func _spawn_block_effect() -> void:
 	world.add_child(effect)
 	# Where the blade crosses in front of the chest.
 	effect.global_position = facing.global_position + Vector3.UP * 1.3 - facing.global_basis.z * 0.6
-	effect.global_basis = facing.global_basis
+	effect.global_basis = facing.global_basis.scaled(Vector3.ONE * size)
 
 
 # --- Being hit ----------------------------------------------------------------
 
 func _on_hurtbox_hit_received(hit: HitData) -> void:
 	if is_blocking() and _is_in_block_arc(hit):
+		if is_parrying():
+			_parry(hit)
+			return
 		hit.blocked = true
 		var cost: float = hit.damage * block_stamina_per_damage
 		if stamina.has_stamina(cost):
@@ -477,6 +569,7 @@ func _interrupt(new_state: State) -> void:
 	_combo_index = -1
 	_buffered_attack = &""
 	_buffer_left = 0.0
+	_counter_left = 0.0
 	_set_state(new_state)
 
 

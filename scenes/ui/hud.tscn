@@ -86,8 +86,8 @@ anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 40.0
-offset_top = -190.0
-offset_right = 420.0
+offset_top = -212.0
+offset_right = 470.0
 offset_bottom = -30.0
 grow_vertical = 0
 mouse_filter = 2
@@ -97,6 +97,7 @@ text = "Sol tık: hafif saldırı (3'lü kombo)
 F: ağır saldırı (basılı tut = güçlendir)
 Shift + yön + Sol tık: koşarken saldırı
 Sağ tık (basılı tut): blok, saldırı değil
+Darbeden hemen önce Sağ tık, sonra Sol tık: karşı vuruş
 Space: yuvarlan (yönsüz: geri sıçra)
 Shift: koş   ·   Orta tık / Tab: hedef kilitle"
 

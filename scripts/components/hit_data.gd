@@ -16,6 +16,8 @@ var contact_point: Vector3 = Vector3.ZERO
 var has_contact: bool = false
 ## Set by the target while it handles the hit: a raised guard caught the blow.
 var blocked: bool = false
+## The guard went up at the very last moment (always blocked too).
+var parried: bool = false
 
 
 ## Direction from the target towards the attacker on the ground plane.

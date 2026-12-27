@@ -1,4 +1,4 @@
-[gd_scene load_steps=37 format=3]
+[gd_scene load_steps=38 format=3]
 
 [ext_resource type="Script" path="res://scenes/player/player_controller.gd" id="1_ctrl"]
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="2_health"]
@@ -21,6 +21,7 @@
 [ext_resource type="Resource" path="res://scenes/player/attacks/sprint.tres" id="19_sprint"]
 [ext_resource type="Script" path="res://scripts/components/sword_trail.gd" id="20_trail"]
 [ext_resource type="PackedScene" path="res://assets/vfx/sword_spark.tscn" id="21_spark"]
+[ext_resource type="Resource" path="res://scenes/player/attacks/counter.tres" id="22_counter"]
 
 [sub_resource type="CapsuleShape3D" id="body_shape"]
 radius = 0.45
@@ -182,12 +183,13 @@ unique_name_in_owner = true
 script = ExtResource("11_knockback")
 resistance = 0.8
 
-[node name="PlayerCombat" type="Node" parent="." node_paths=PackedStringArray("health", "stamina", "knockback", "hitbox", "hurtbox", "facing", "sword_pivot", "sword_trail", "shake_emitter")]
+[node name="PlayerCombat" type="Node" parent="." node_paths=PackedStringArray("health", "stamina", "knockback", "hitbox", "hurtbox", "facing", "sword_pivot", "sword_trail", "shake_emitter", "sword_mesh")]
 unique_name_in_owner = true
 script = ExtResource("8_combat")
 light_combo = Array[Resource]([ExtResource("12_l1"), ExtResource("13_l2"), ExtResource("14_l3")])
 heavy_attack = ExtResource("15_heavy")
 sprint_attack = ExtResource("19_sprint")
+counter_attack = ExtResource("22_counter")
 block_effect = ExtResource("21_spark")
 health = NodePath("../HealthComponent")
 stamina = NodePath("../StaminaComponent")
@@ -197,6 +199,7 @@ hurtbox = NodePath("../Hurtbox")
 facing = NodePath("../Visual")
 sword_pivot = NodePath("../Visual/Model/SwordPivot")
 sword_trail = NodePath("../SwordTrail")
+sword_mesh = NodePath("../Visual/Model/SwordPivot/Blade")
 shake_emitter = NodePath("../CameraShake")
 
 [node name="LockOnComponent" type="Node3D" parent="."]

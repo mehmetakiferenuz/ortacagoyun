@@ -203,8 +203,10 @@ func _run() -> void:
 	check("block_stops_most_damage", player.health.current_health > 146.0 and player.health.current_health < 150.0,
 			"hp=%.1f" % player.health.current_health)
 	check("block_costs_stamina", player.stamina.current_stamina < 85.0, "st=%.0f" % player.stamina.current_stamina)
-	await frames(30)
+	await frames(12)
 	check("open_after_a_block", combat.is_stunned())
+	await frames(14)
+	check("held_block_opens_him_only_briefly", not combat.is_stunned())
 	await wait_until(func(): return combat.state == S.IDLE, 120)
 	check("combo_ends_on_a_block", player.health.current_health > 146.0)
 	Input.action_release(&"block")
