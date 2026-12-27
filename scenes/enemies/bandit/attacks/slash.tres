@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="AttackData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/components/attack_data.gd" id="1_attack"]
+
+[resource]
+script = ExtResource("1_attack")
+id = &"slash"
+windup_time = 0.6
+active_time = 0.15
+recovery_time = 0.7
+combo_window_start = 0.32
+stamina_cost = 0.0
+damage = 18.0
+knockback_force = 3.0
+lunge_speed = 3.0
+lunge_start_ratio = 0.4
+hit_stop_time = 0.06
+camera_shake = 0.0
+windup_pose = Vector3(0, -35, -75)
+strike_pose = Vector3(0, 175, -80)
