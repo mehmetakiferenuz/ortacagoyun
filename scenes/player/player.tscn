@@ -1,4 +1,4 @@
-[gd_scene load_steps=40 format=3]
+[gd_scene load_steps=41 format=3]
 
 [ext_resource type="Script" path="res://scenes/player/player_controller.gd" id="1_ctrl"]
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="2_health"]
@@ -24,6 +24,7 @@
 [ext_resource type="Resource" path="res://scenes/player/attacks/counter.tres" id="22_counter"]
 [ext_resource type="Script" path="res://scripts/components/finisher_component.gd" id="23_finisher"]
 [ext_resource type="Resource" path="res://scenes/player/attacks/finisher.tres" id="24_finisher"]
+[ext_resource type="Script" path="res://scripts/components/attack_turns_component.gd" id="25_turns"]
 
 [sub_resource type="CapsuleShape3D" id="body_shape"]
 radius = 0.45
@@ -210,6 +211,10 @@ shake_emitter = NodePath("../CameraShake")
 unique_name_in_owner = true
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
 script = ExtResource("4_lockon")
+
+[node name="AttackTurnsComponent" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("25_turns")
 
 [node name="FinisherComponent" type="Node3D" parent="." node_paths=PackedStringArray("facing", "health", "prompt")]
 unique_name_in_owner = true

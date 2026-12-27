@@ -67,6 +67,8 @@ extends CharacterBody3D
 @onready var knockback: KnockbackComponent = %KnockbackComponent
 @onready var body_motion: BodyMotionComponent = %Model
 @onready var visual: Node3D = %Visual
+## Decides which of the enemies around him may attack.
+@onready var attack_turns: AttackTurnsComponent = %AttackTurnsComponent
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _dodge_time: float = -1.0  # time since roll start, -1 = not rolling
@@ -120,6 +122,7 @@ func _physics_process(delta: float) -> void:
 
 	var alive: bool = not health.is_dead()
 	combat.set_block_held(alive and Input.is_action_pressed(&"block"))
+	combat.set_light_held(alive and Input.is_action_pressed(&"attack_light"))
 	combat.set_heavy_held(alive and Input.is_action_pressed(&"attack_heavy"))
 	camera.close_up = combat.is_finishing()
 	combat.set_external_lock(is_dodging() or is_recovering() or not alive)

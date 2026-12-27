@@ -39,6 +39,8 @@ signal blade_stopped(contact_rotation_degrees: Vector3, contact_point: Vector3)
 ## Share of the knockback that follows the blade's direction of travel
 ## (the rest pushes straight away from the attacker).
 @export_range(0.0, 1.0) var swing_push_share: float = 0.35
+## Bodies on these layers stop the blade without being hurt (companions).
+@export_flags_3d_physics var obstacle_mask: int = 0
 
 var _active: bool = false
 var _attack: AttackData = null
@@ -102,6 +104,54 @@ func is_blade_clear(local_rotation_degrees: Vector3, mask: int) -> bool:
 	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 
+## How far (0..1) the blade can turn from one local rotation towards another before
+## it leans on someone it already hit. For blades that go on after a hit.
+func get_free_share(from_degrees: Vector3, to_degrees: Vector3) -> float:
+	var steps: int = maxi(ceili(from_degrees.distance_to(to_degrees) / max_step_degrees), 1)
+	for i: int in range(steps + 1):
+		if not _leans_on_hit_target(from_degrees.lerp(to_degrees, float(i) / float(steps))):
+			continue
+		if i == 0:
+			return 0.0
+		var lo: float = float(i - 1) / float(steps)
+		var hi: float = float(i) / float(steps)
+		for r: int in contact_refine_steps:
+			var mid: float = (lo + hi) * 0.5
+			if _leans_on_hit_target(from_degrees.lerp(to_degrees, mid)):
+				hi = mid
+			else:
+				lo = mid
+		return lo
+	return 1.0
+
+
+## The blade node's local rotation, eased back along the way it came until it no
+## longer leans into anyone it hit (the body moved, or he was pushed against it).
+func ease_out_of_targets(rotation_now: Vector3, came_from: Vector3) -> Vector3:
+	var steps: int = maxi(ceili(rotation_now.distance_to(came_from) / max_step_degrees), 1)
+	for i: int in range(steps + 1):
+		var candidate: Vector3 = rotation_now.lerp(came_from, float(i) / float(steps))
+		if not _leans_on_hit_target(candidate):
+			return candidate
+	return rotation_now
+
+
+## Measured on the shapes themselves: a man who was just killed no longer answers
+## physics queries, but his falling body is still in the way.
+func _leans_on_hit_target(local_rotation_degrees: Vector3) -> bool:
+	var xform: Transform3D = _local_to_global(local_rotation_degrees)
+	var a: Vector3 = xform * Vector3(0.0, blade_start, 0.0)
+	var b: Vector3 = xform * Vector3(0.0, blade_end, 0.0)
+	for hurtbox: HurtboxComponent in _already_hit:
+		if not is_instance_valid(hurtbox) or not hurtbox.stops_blade or not hurtbox.is_visible_in_tree():
+			continue
+		var core: PackedVector3Array = hurtbox.get_core_segment()
+		var closest: PackedVector3Array = Geometry3D.get_closest_points_between_segments(a, b, core[0], core[1])
+		if closest[0].distance_to(closest[1]) < blade_radius + hurtbox.get_surface_radius():
+			return true
+	return false
+
+
 ## World-space ends of the sharp part of the blade right now (for tests/debug).
 func get_blade_segment() -> PackedVector3Array:
 	if not uses_blade():
@@ -135,7 +185,7 @@ func _sweep_blade() -> void:
 
 	for i in range(1, steps + 1):
 		var t: float = float(i) / float(steps)
-		if _new_targets_at(_lerp_xform(current, t)).is_empty():
+		if not _is_met_at(_lerp_xform(current, t)):
 			continue
 		# Something is touched between the previous check and this one: find
 		# the first moment of contact.
@@ -143,10 +193,10 @@ func _sweep_blade() -> void:
 		var hi: float = t
 		for r in contact_refine_steps:
 			var mid: float = (lo + hi) * 0.5
-			if _new_targets_at(_lerp_xform(current, mid)).is_empty():
-				lo = mid
-			else:
+			if _is_met_at(_lerp_xform(current, mid)):
 				hi = mid
+			else:
+				lo = mid
 		var contact_xform: Transform3D = _lerp_xform(current, hi)
 		var before_xform: Transform3D = _lerp_xform(current, maxf(hi - 1.0 / float(steps), 0.0))
 		var stopped: bool = false
@@ -164,6 +214,9 @@ func _sweep_blade() -> void:
 				stop_point = point
 		if not _active:
 			return  # the owner was interrupted by the hit's side effects
+		if not stopped and _is_obstructed(contact_xform):
+			stopped = true
+			stop_point = contact_xform * Vector3(0.0, (blade_start + blade_end) * 0.5, 0.0)
 		if stopped:
 			var contact_euler: Vector3 = _settle_outside(_prev_euler, _prev_euler.lerp(current_euler, hi))
 			_prev_euler = contact_euler
@@ -192,7 +245,26 @@ func _settle_outside(clear_euler: Vector3, contact_euler: Vector3) -> Vector3:
 	return clear_euler.lerp(contact_euler, lo)
 
 
+## True when the blade meets somebody new or an obstacle here.
+func _is_met_at(blade_xform: Transform3D) -> bool:
+	return not _new_targets_at(blade_xform).is_empty() or _is_obstructed(blade_xform)
+
+
+func _is_obstructed(blade_xform: Transform3D) -> bool:
+	if obstacle_mask == 0:
+		return false
+	var query: PhysicsShapeQueryParameters3D = _blade_query(blade_xform)
+	query.collision_mask = obstacle_mask
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	if owner is CollisionObject3D:
+		query.exclude = [(owner as CollisionObject3D).get_rid()]
+	return not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+
 func _touches_hit_target(blade_xform: Transform3D) -> bool:
+	if _is_obstructed(blade_xform):
+		return true
 	var results: Array[Dictionary] = get_world_3d().direct_space_state.intersect_shape(_blade_query(blade_xform), 16)
 	for result: Dictionary in results:
 		var hurtbox: HurtboxComponent = result.get("collider") as HurtboxComponent

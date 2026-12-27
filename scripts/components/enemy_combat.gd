@@ -249,6 +249,8 @@ func _physics_process(delta: float) -> void:
 				_begin_next_attack()
 			elif _state_time >= current_attack.recovery_time:
 				_back_to_idle(0.0)
+			elif _state_time >= blade_bite_time + blade_recoil_time + blade_lift_time:
+				_update_guard()  # the sword is up and on its way down to guard
 		State.RECOIL:
 			if _state_time >= (parried_recoil_time if _last_hit_parried else recoil_time):
 				_back_to_idle(0.3)
@@ -371,7 +373,10 @@ func _idle_pose() -> Vector3:
 
 ## Pulls the weapon back when the player walks into its point, and lowers it again.
 func _update_guard() -> void:
-	if not _on_guard or (_pose_tween != null and _pose_tween.is_running()):
+	if not _on_guard:
+		return
+	# On its way to a guard that is no longer free: turn it aside at once.
+	if _pose_tween != null and _pose_tween.is_running() and _guard_is_close:
 		return
 	if _guard_is_close == hitbox.is_blade_clear(guard_pose, guard_clearance_mask):
 		_slerp_pose(_idle_pose(), 0.15)

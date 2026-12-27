@@ -21,6 +21,12 @@ extends CharacterBody3D
 ## A lunge stops this close to the target, so there is room to swing the weapon.
 @export var lunge_stop_distance: float = 1.3
 
+@export_group("Companions")
+## Enemies this close are warned when he spots the player.
+@export var alert_radius: float = 9.0
+## Keeps at least this much room to companions while moving around.
+@export var companion_distance: float = 2.1
+
 @export_group("Getting hit")
 @export var flinch_degrees: float = 12.0
 @export var stagger_degrees: float = 24.0
@@ -145,9 +151,26 @@ func move_to(point: Vector3, speed: float) -> void:
 	face(direction)
 
 
-## Moves in `direction` this frame without turning.
+## Moves in `direction` this frame without turning, making room for companions.
 func move_along(direction: Vector3, speed: float) -> void:
-	_wanted_velocity = Vector3(direction.x, 0.0, direction.z).limit_length(1.0) * speed
+	var way: Vector3 = Vector3(direction.x, 0.0, direction.z).limit_length(1.0)
+	for companion: Enemy in get_companions():
+		var apart: Vector3 = global_position - companion.global_position
+		apart.y = 0.0
+		var distance: float = apart.length()
+		if distance > 0.01 and distance < companion_distance:
+			way += apart / distance * (1.0 - distance / companion_distance) * 2.0
+	_wanted_velocity = way.limit_length(1.0) * speed
+
+
+## The other living enemies.
+func get_companions() -> Array[Enemy]:
+	var companions: Array[Enemy] = []
+	for node: Node in get_tree().get_nodes_in_group(LockOnComponent.TARGET_GROUP):
+		var other: Enemy = node as Enemy
+		if other != null and other != self:
+			companions.append(other)
+	return companions
 
 
 ## Turns towards `direction` this frame.
@@ -164,9 +187,12 @@ func hop(direction: Vector3, speed: float) -> void:
 
 # --- Reactions --------------------------------------------------------------------
 
-func _on_target_spotted(_target: Node3D) -> void:
+func _on_target_spotted(target: Node3D) -> void:
 	sighting_pending = true
 	combat.set_on_guard(true)
+	for companion: Enemy in get_companions():
+		if companion.perception.is_physics_processing() and distance_to(companion.global_position) <= alert_radius:
+			companion.perception.alert(target)
 
 
 func _on_target_lost() -> void:
@@ -187,7 +213,7 @@ func _on_hit_received(hit: HitData) -> void:
 	if hit.attack != null and hit.attack.is_finisher:
 		combat.survive_finisher()
 		is_staggered = true
-	elif is_staggered:
+	elif is_staggered and not (hit.attack != null and hit.attack.cleaves):
 		knockback.velocity *= stagger_knockback_scale
 	needs_space = needs_space or is_staggered
 	body_motion.play_flinch(hit.knockback, stagger_degrees if is_staggered else flinch_degrees)

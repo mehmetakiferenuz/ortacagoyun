@@ -13,6 +13,7 @@
 [ext_resource type="Resource" path="res://scenes/enemies/bandit/attacks/chop.tres" id="11_w0x41"]
 [ext_resource type="Script" path="res://scripts/ai/tasks/back_off.gd" id="12_lxyvk"]
 [ext_resource type="Script" path="res://scripts/ai/tasks/guard_post.gd" id="13_hcpqe"]
+[ext_resource type="Script" path="res://scripts/ai/tasks/wait_for_turn.gd" id="14_turn"]
 
 [sub_resource type="BTAction" id="BTAction_uasx2"]
 script = ExtResource("1_56yhg")
@@ -28,6 +29,9 @@ script = ExtResource("4_oyssm")
 
 [sub_resource type="BTAction" id="BTAction_5j4s6"]
 script = ExtResource("5_4ftol")
+
+[sub_resource type="BTAction" id="BTAction_turn1"]
+script = ExtResource("14_turn")
 
 [sub_resource type="BTAction" id="BTAction_17kif"]
 script = ExtResource("6_fywey")
@@ -78,7 +82,7 @@ children = [SubResource("BTAction_oc3jf"), SubResource("BTAlwaysSucceed_ln4fl")]
 
 [sub_resource type="BTSequence" id="BTSequence_oktm3"]
 custom_name = "One round of fighting"
-children = [SubResource("BTAction_258vh"), SubResource("BTAction_5j4s6"), SubResource("BTProbabilitySelector_mo24g"), SubResource("BTAction_7qp11"), SubResource("BTProbabilitySelector_w6ean"), SubResource("BTProbabilitySelector_0pr13")]
+children = [SubResource("BTAction_258vh"), SubResource("BTAction_5j4s6"), SubResource("BTAction_turn1"), SubResource("BTProbabilitySelector_mo24g"), SubResource("BTAction_7qp11"), SubResource("BTProbabilitySelector_w6ean"), SubResource("BTProbabilitySelector_0pr13")]
 
 [sub_resource type="BTAlwaysSucceed" id="BTAlwaysSucceed_xlbyp"]
 children = [SubResource("BTSequence_oktm3")]
@@ -94,5 +98,5 @@ script = ExtResource("13_hcpqe")
 children = [SubResource("BTAction_uasx2"), SubResource("BTAction_qjpxo"), SubResource("BTDynamicSequence_3fgdb"), SubResource("BTAction_cmdg0")]
 
 [resource]
-description = "Haydut: sersemse bekler, darbeden kaçar, oyuncuyu görürse dövüşür, yoksa nöbet yerinde durur."
+description = "Haydut: sersemse bekler, darbeden kaçar, oyuncuyu görürse sırası gelince dövüşür, yoksa nöbet yerinde durur."
 root_task = SubResource("BTDynamicSelector_vu485")

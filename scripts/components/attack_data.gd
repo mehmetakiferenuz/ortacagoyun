@@ -14,6 +14,12 @@ extends Resource
 ## himself, and the enemy cannot recover before it lands.
 @export var is_finisher: bool = false
 
+## The blade goes on after a hit: whoever it meets is thrown out of its way, and it
+## waits against him until the path is clear. It never passes through anyone.
+@export var cleaves: bool = false
+## Attack this one turns into when the button is still held at the top of the windup.
+@export var held_version: AttackData
+
 @export_group("Timing (seconds)")
 @export var windup_time: float = 0.3
 @export var active_time: float = 0.12

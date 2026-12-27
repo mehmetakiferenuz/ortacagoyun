@@ -77,8 +77,23 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0, -9)
 transform = Transform3D(-0.5, 0, 0.866, 0, 1, 0, -0.866, 0, -0.5, 11, 0, -17)
 respawn_delay = 3.0
 
+[node name="CampBandit1" parent="Enemies" instance=ExtResource("6_bandit")]
+transform = Transform3D(-0.174, 0, -0.985, 0, 1, 0, 0.985, 0, -0.174, -13.6, 0, -17.6)
+respawn_delay = 25.0
+
+[node name="CampBandit2" parent="Enemies" instance=ExtResource("6_bandit")]
+transform = Transform3D(-0.985, 0, 0.174, 0, 1, 0, -0.174, 0, -0.985, -16.4, 0, -15.2)
+respawn_delay = 25.0
+
+[node name="CampBandit3" parent="Enemies" instance=ExtResource("6_bandit")]
+transform = Transform3D(-0.866, 0, -0.500, 0, 1, 0, 0.500, 0, -0.866, -16.6, 0, -18.7)
+respawn_delay = 25.0
+
 [node name="Campfire" parent="." instance=ExtResource("7_fire")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.3, 0, -16)
+
+[node name="Campfire2" parent="." instance=ExtResource("7_fire")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15.5, 0, -17.0)
 
 [node name="MainCamera" type="Camera3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.966, 0.259, 0, -0.259, 0.966, 0, 2.8, 4.4)

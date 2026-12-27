@@ -15,6 +15,7 @@ Godot 4.6+ ile yapılan karanlık ortaçağ açık dünya aksiyon RPG demosu. Ay
 | Koş | Shift | L3 |
 | Yuvarlan (yönle) / geri sıçra (yönsüz) | Space | B |
 | Hafif saldırı (3'lü kombo) | Sol tık | RB |
+| Geniş savuruş (birkaç düşmana) | Sol tık basılı tut, bırak | RB basılı tut, bırak |
 | Koşarken saldırı | Shift + yön + Sol tık | L3 + RB |
 | Ağır saldırı (basılı tut = güçlendir) | F | RT |
 | Blok (basılı tut) | Sağ tık | LB |
@@ -45,6 +46,18 @@ Hasar, görünen kılıç ağzına bağlı: kılıç düşmana değdiği anda ha
 - Her sersemlemede bir bitirici yapılabilir. Yaşarsa 0,6 saniyede toparlanıp geri sıçrar.
 - Ayarlar: `scenes/player/attacks/finisher.tres`, `PlayerCombat` > Finisher, `FinisherComponent` (mesafe, açı), haydutta `EnemyCombat` > `Stagger Time`.
 
+## Kalabalığa karşı geniş savuruş
+- **Sol tıkı basılı tutup bırakınca** kahraman kılıcı geriye alır ve önündeki herkesi biçen yatay bir savuruş yapar. Ne kadar beklersen o kadar güçlü: 30-45 hasar. Toplam 32 stamina harcar, yetmezse normal hafif vuruş çıkar.
+- Kılıç yine kimsenin içinden geçmez: değdiği düşmana dayanır, onu yana fırlatır, yolu açılınca sıradakine devam eder. Önü sıkışıksa takılıp kalır.
+- Ayarlar: `scenes/player/attacks/sweep.tres`, `PlayerCombat` > Cleaving ve Charging.
+
+## Haydut kampı (üç kişi)
+Başlangıç noktasının sol ilerisinde, ikinci kamp ateşinde. Biri seni görürse diğerlerini uyarır.
+- **Sıra:** aynı anda en fazla iki haydut saldırır, iki saldırı arasında en az 0,7 saniye olur. Sırası gelmeyen çevrende dolaşır.
+- Haydutların kılıcı birbirinin içinden de geçmez.
+- Ölenler 25 saniye sonra geri gelir (`main.tscn` > `CampBandit1-3` > `Respawn Delay`).
+- Ayarlar: Player sahnesinde `AttackTurnsComponent` (kaç kişi saldırabilir, aralıklar), davranış ağacında `Wait for a turn`.
+
 ## Haydut (ilk düşman)
 Kamp ateşinin başında bekler (başlangıç noktasının sağ ilerisinde). Seni görürse, çok yaklaşırsan ya da yakınında koşarsan fark eder, silahını kaldırıp üstüne gelir.
 
@@ -72,6 +85,7 @@ godot --headless --path . --fixed-fps 60 --script res://tests/bandit_test.gd
 godot --headless --path . --fixed-fps 60 --script res://tests/weight_test.gd
 godot --headless --path . --fixed-fps 60 --script res://tests/parry_test.gd
 godot --headless --path . --fixed-fps 60 --script res://tests/finisher_test.gd
+godot --headless --path . --fixed-fps 60 --script res://tests/crowd_test.gd
 ```
 
 Kısa bir oyun videosu (PNG kareleri) kaydetmek için:
