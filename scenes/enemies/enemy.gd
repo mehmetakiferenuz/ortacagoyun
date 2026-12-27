@@ -21,9 +21,18 @@ extends CharacterBody3D
 ## A lunge stops this close to the target, so there is room to swing the weapon.
 @export var lunge_stop_distance: float = 1.3
 
+@export_group("Companions")
+## Enemies this close are warned when he spots the player.
+@export var alert_radius: float = 9.0
+## Keeps at least this much room to companions while moving around.
+@export var companion_distance: float = 2.1
+
 @export_group("Getting hit")
 @export var flinch_degrees: float = 12.0
 @export var stagger_degrees: float = 24.0
+## Share of the push left when a blow breaks his balance: he reels on the spot
+## instead of flying off, so the hero can reach him for a finisher.
+@export_range(0.0, 1.0) var stagger_knockback_scale: float = 0.45
 @export var flash_color: Color = Color(0.9, 0.35, 0.2)
 @export var flash_time: float = 0.12
 
@@ -72,6 +81,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
+	body_motion.dazed = combat.is_dazed()
 
 	var wanted: Vector3 = Vector3.ZERO
 	if combat.is_attacking():
@@ -141,9 +151,26 @@ func move_to(point: Vector3, speed: float) -> void:
 	face(direction)
 
 
-## Moves in `direction` this frame without turning.
+## Moves in `direction` this frame without turning, making room for companions.
 func move_along(direction: Vector3, speed: float) -> void:
-	_wanted_velocity = Vector3(direction.x, 0.0, direction.z).limit_length(1.0) * speed
+	var way: Vector3 = Vector3(direction.x, 0.0, direction.z).limit_length(1.0)
+	for companion: Enemy in get_companions():
+		var apart: Vector3 = global_position - companion.global_position
+		apart.y = 0.0
+		var distance: float = apart.length()
+		if distance > 0.01 and distance < companion_distance:
+			way += apart / distance * (1.0 - distance / companion_distance) * 2.0
+	_wanted_velocity = way.limit_length(1.0) * speed
+
+
+## The other living enemies.
+func get_companions() -> Array[Enemy]:
+	var companions: Array[Enemy] = []
+	for node: Node in get_tree().get_nodes_in_group(LockOnComponent.TARGET_GROUP):
+		var other: Enemy = node as Enemy
+		if other != null and other != self:
+			companions.append(other)
+	return companions
 
 
 ## Turns towards `direction` this frame.
@@ -160,9 +187,12 @@ func hop(direction: Vector3, speed: float) -> void:
 
 # --- Reactions --------------------------------------------------------------------
 
-func _on_target_spotted(_target: Node3D) -> void:
+func _on_target_spotted(target: Node3D) -> void:
 	sighting_pending = true
 	combat.set_on_guard(true)
+	for companion: Enemy in get_companions():
+		if companion.perception.is_physics_processing() and distance_to(companion.global_position) <= alert_radius:
+			companion.perception.alert(target)
 
 
 func _on_target_lost() -> void:
@@ -179,7 +209,12 @@ func _on_hit_received(hit: HitData) -> void:
 	if hit.attacker != null:
 		perception.alert(hit.attacker)
 	sighting_pending = false  # no time to be surprised
-	var is_staggered: bool = combat.take_poise_damage(hit.damage)
+	var is_staggered: bool = combat.take_poise_damage(hit.poise_damage)
+	if hit.attack != null and hit.attack.is_finisher:
+		combat.survive_finisher()
+		is_staggered = true
+	elif is_staggered and not (hit.attack != null and hit.attack.cleaves):
+		knockback.velocity *= stagger_knockback_scale
 	needs_space = needs_space or is_staggered
 	body_motion.play_flinch(hit.knockback, stagger_degrees if is_staggered else flinch_degrees)
 

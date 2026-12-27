@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="AttackData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/components/attack_data.gd" id="1_attack"]
+
+[resource]
+script = ExtResource("1_attack")
+id = &"sweep"
+cleaves = true
+windup_time = 0.3
+active_time = 0.22
+recovery_time = 0.75
+combo_window_start = 0.3
+stamina_cost = 18.0
+damage = 30.0
+poise_damage = 24.0
+knockback_force = 9.0
+armor = 20.0
+armor_start_ratio = 0.0
+dodge_cancel_time = 0.3
+lunge_speed = 2.0
+hitbox_size = Vector3(3.2, 1.4, 2.2)
+hitbox_offset = Vector3(0, 1.1, -1.25)
+hit_stop_time = 0.1
+camera_shake = 3.5
+windup_pose = Vector3(0, -60, -80)
+strike_pose = Vector3(0, 205, -80)
+chargeable = true
+max_charge_time = 0.7
+charge_power_multiplier = 1.5

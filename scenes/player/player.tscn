@@ -1,4 +1,4 @@
-[gd_scene load_steps=37 format=3]
+[gd_scene load_steps=41 format=3]
 
 [ext_resource type="Script" path="res://scenes/player/player_controller.gd" id="1_ctrl"]
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="2_health"]
@@ -21,6 +21,10 @@
 [ext_resource type="Resource" path="res://scenes/player/attacks/sprint.tres" id="19_sprint"]
 [ext_resource type="Script" path="res://scripts/components/sword_trail.gd" id="20_trail"]
 [ext_resource type="PackedScene" path="res://assets/vfx/sword_spark.tscn" id="21_spark"]
+[ext_resource type="Resource" path="res://scenes/player/attacks/counter.tres" id="22_counter"]
+[ext_resource type="Script" path="res://scripts/components/finisher_component.gd" id="23_finisher"]
+[ext_resource type="Resource" path="res://scenes/player/attacks/finisher.tres" id="24_finisher"]
+[ext_resource type="Script" path="res://scripts/components/attack_turns_component.gd" id="25_turns"]
 
 [sub_resource type="CapsuleShape3D" id="body_shape"]
 radius = 0.45
@@ -182,27 +186,55 @@ unique_name_in_owner = true
 script = ExtResource("11_knockback")
 resistance = 0.8
 
-[node name="PlayerCombat" type="Node" parent="." node_paths=PackedStringArray("health", "stamina", "knockback", "hitbox", "hurtbox", "facing", "sword_pivot", "sword_trail", "shake_emitter")]
+[node name="PlayerCombat" type="Node" parent="." node_paths=PackedStringArray("health", "stamina", "knockback", "hitbox", "hurtbox", "facing", "sword_pivot", "sword_trail", "shake_emitter", "sword_mesh", "finisher")]
 unique_name_in_owner = true
 script = ExtResource("8_combat")
 light_combo = Array[Resource]([ExtResource("12_l1"), ExtResource("13_l2"), ExtResource("14_l3")])
 heavy_attack = ExtResource("15_heavy")
 sprint_attack = ExtResource("19_sprint")
+counter_attack = ExtResource("22_counter")
+finisher_attack = ExtResource("24_finisher")
 block_effect = ExtResource("21_spark")
 health = NodePath("../HealthComponent")
 stamina = NodePath("../StaminaComponent")
 knockback = NodePath("../KnockbackComponent")
+finisher = NodePath("../FinisherComponent")
 hitbox = NodePath("../Visual/Hitbox")
 hurtbox = NodePath("../Hurtbox")
 facing = NodePath("../Visual")
 sword_pivot = NodePath("../Visual/Model/SwordPivot")
 sword_trail = NodePath("../SwordTrail")
+sword_mesh = NodePath("../Visual/Model/SwordPivot/Blade")
 shake_emitter = NodePath("../CameraShake")
 
 [node name="LockOnComponent" type="Node3D" parent="."]
 unique_name_in_owner = true
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
 script = ExtResource("4_lockon")
+
+[node name="AttackTurnsComponent" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("25_turns")
+
+[node name="FinisherComponent" type="Node3D" parent="." node_paths=PackedStringArray("facing", "health", "prompt")]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
+script = ExtResource("23_finisher")
+facing = NodePath("../Visual")
+health = NodePath("../HealthComponent")
+prompt = NodePath("Prompt")
+
+[node name="Prompt" type="Label3D" parent="FinisherComponent"]
+top_level = true
+visible = false
+pixel_size = 0.004
+billboard = 1
+no_depth_test = true
+modulate = Color(1, 0.86, 0.6, 1)
+outline_modulate = Color(0.05, 0.02, 0.01, 0.9)
+text = "F: Bitir"
+font_size = 64
+outline_size = 18
 
 [node name="ThirdPersonCameraComponent" type="Node" parent="." node_paths=PackedStringArray("pcam", "lock_on")]
 unique_name_in_owner = true

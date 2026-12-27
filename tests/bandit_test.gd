@@ -83,10 +83,11 @@ func hero_clearance() -> float:
 	return best
 
 
-func hit_on(target, attacker, damage: float, push: Vector3 = Vector3.ZERO):
+func hit_on(target, attacker, damage: float, push: Vector3 = Vector3.ZERO, poise_damage: float = damage):
 	var hit := HitData.new()
 	hit.attacker = attacker
 	hit.damage = damage
+	hit.poise_damage = poise_damage
 	hit.knockback = push
 	return target.get_node("%Hurtbox").receive_hit(hit)
 
@@ -202,19 +203,22 @@ func _run() -> void:
 	check("block_stops_most_damage", player.health.current_health > 146.0 and player.health.current_health < 150.0,
 			"hp=%.1f" % player.health.current_health)
 	check("block_costs_stamina", player.stamina.current_stamina < 85.0, "st=%.0f" % player.stamina.current_stamina)
-	await frames(30)
+	await frames(12)
 	check("open_after_a_block", combat.is_stunned())
+	await frames(14)
+	check("held_block_opens_him_only_briefly", not combat.is_stunned())
 	await wait_until(func(): return combat.state == S.IDLE, 120)
 	check("combo_ends_on_a_block", player.health.current_health > 146.0)
 	Input.action_release(&"block")
 
 	# --- Flinch, poise, stagger -------------------------------------------------------------
 	await place(spot, spot + Vector3(0, 0, 1.8), Vector3(0, 0, -1), false)
-	hit_on(bandit, player, 18.0)
+	hit_on(bandit, player, 18.0, Vector3.ZERO, 12.0)
 	check("light_hit_flinches", combat.state == S.FLINCH and is_equal_approx(bandit.health.current_health, 102.0))
 	check("being_hit_alerts_him", bandit.get_target() == player)
-	hit_on(bandit, player, 20.0)
-	hit_on(bandit, player, 28.0)
+	hit_on(bandit, player, 20.0, Vector3.ZERO, 12.0)
+	check("two_light_hits_do_not_stagger", combat.state != S.STAGGER)
+	hit_on(bandit, player, 28.0, Vector3.ZERO, 16.0)
 	check("third_light_hit_staggers", combat.state == S.STAGGER)
 	await place(spot, spot + Vector3(0, 0, 1.8), Vector3(0, 0, -1), false)
 	combat.start_attack([slash] as Array[AttackData])
@@ -235,7 +239,14 @@ func _run() -> void:
 	await place(spot, spot + Vector3(0, 0, 1.7), Vector3(0, 0, -1), false)
 	player.combat.request_attack(&"heavy")
 	await wait_until(func(): return bandit.health.current_health < 120.0, 120)
-	check("hero_heavy_hits_and_staggers", is_equal_approx(bandit.health.current_health, 75.0) and combat.state == S.STAGGER,
+	check("hero_tapped_heavy_only_flinches", is_equal_approx(bandit.health.current_health, 75.0) and combat.state == S.FLINCH,
+			"hp=%.0f" % bandit.health.current_health)
+	await place(spot, spot + Vector3(0, 0, 1.7), Vector3(0, 0, -1), false)
+	Input.action_press(&"attack_heavy")
+	player.combat.request_attack(&"heavy")
+	await wait_until(func(): return bandit.health.current_health < 120.0, 180)
+	Input.action_release(&"attack_heavy")
+	check("hero_charged_heavy_staggers", is_equal_approx(bandit.health.current_health, 48.0) and combat.state == S.STAGGER,
 			"hp=%.0f" % bandit.health.current_health)
 	await frames(2)
 	check("health_bar_shows", bandit.get_node("HealthBar").visible)

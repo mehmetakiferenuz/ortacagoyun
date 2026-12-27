@@ -5,6 +5,8 @@ extends RefCounted
 var attacker: Node3D = null
 var attack: AttackData = null
 var damage: float = 0.0
+## Balance damage: decides flinch, stagger and whether an armored swing holds.
+var poise_damage: float = 0.0
 ## 1 = normal; higher for charged blows (scales hit-stop and shake too).
 var power: float = 1.0
 ## Horizontal impulse (m/s) pushing the target away from the attacker.
@@ -14,6 +16,8 @@ var contact_point: Vector3 = Vector3.ZERO
 var has_contact: bool = false
 ## Set by the target while it handles the hit: a raised guard caught the blow.
 var blocked: bool = false
+## The guard went up at the very last moment (always blocked too).
+var parried: bool = false
 
 
 ## Direction from the target towards the attacker on the ground plane.

@@ -147,6 +147,7 @@ blade = NodePath("../Model/WeaponPivot")
 blade_start = 0.16
 blade_end = 1.06
 blade_radius = 0.05
+obstacle_mask = 4
 
 [node name="WeaponTrail" type="MeshInstance3D" parent="." node_paths=PackedStringArray("base_point", "tip_point")]
 top_level = true

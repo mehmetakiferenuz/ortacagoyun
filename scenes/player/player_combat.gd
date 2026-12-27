@@ -12,8 +12,12 @@ signal attack_started(attack: AttackData)
 signal attack_hit(target: Node3D, hit: HitData)
 signal charge_released(power: float)
 signal hit_blocked(hit: HitData)
+## The guard went up just before the blow: no harm done, a counter is open.
+signal hit_parried(hit: HitData)
 signal guard_broken
 signal staggered
+## A blow landed but the swing was too heavy to be stopped by it.
+signal hit_shrugged_off(hit: HitData)
 
 enum State { IDLE, WINDUP, ACTIVE, RECOVERY, STAGGER, GUARD_BROKEN, CHARGING }
 
@@ -23,6 +27,10 @@ enum State { IDLE, WINDUP, ACTIVE, RECOVERY, STAGGER, GUARD_BROKEN, CHARGING }
 @export var heavy_attack: AttackData
 ## Attack used when the light button is pressed while sprinting.
 @export var sprint_attack: AttackData
+## Quick answer: the light button shortly after a timed block.
+@export var counter_attack: AttackData
+## Great blow against a reeling enemy: the heavy button while one is in reach.
+@export var finisher_attack: AttackData
 ## How long a button press is remembered while busy (seconds).
 @export var input_buffer_time: float = 0.35
 ## Peak of the lunge curve relative to the attack's lunge_speed. The step
@@ -32,6 +40,16 @@ enum State { IDLE, WINDUP, ACTIVE, RECOVERY, STAGGER, GUARD_BROKEN, CHARGING }
 @export_group("Charging")
 ## Degrees the sword trembles at full charge.
 @export var charge_tremble_degrees: float = 3.0
+
+## The button has to stay down this long past the windup before a blow turns into
+## its held version (light attack -> sweep), so an ordinary click never does.
+@export var held_version_delay: float = 0.1
+## Time to draw the sword further back into the held version's windup.
+@export var held_version_draw_time: float = 0.2
+
+@export_group("Cleaving")
+## Longest the blade pushes against one enemy before the swing gets stuck.
+@export var cleave_push_time: float = 0.4
 
 @export_group("Blocking")
 ## Fraction of damage stopped by a successful block.
@@ -47,8 +65,35 @@ enum State { IDLE, WINDUP, ACTIVE, RECOVERY, STAGGER, GUARD_BROKEN, CHARGING }
 ## Sparks when steel meets steel on a block.
 @export var block_effect: PackedScene
 
+@export_group("Timed block")
+## A blow that lands within this long after the block button goes down is
+## parried: no damage and no stamina lost.
+@export var parry_window: float = 0.2
+## Pressing again within this long halves the window, so mashing does not work.
+@export var parry_spam_time: float = 0.5
+## The window never shrinks below this.
+@export var parry_window_min: float = 0.07
+## How long the counter attack stays available after a timed block.
+@export var counter_window: float = 0.9
+@export var parry_hit_stop: float = 0.12
+## The hero's blade glints while the counter is open.
+@export var sword_mesh: MeshInstance3D
+@export var counter_glint_color: Color = Color(1.0, 0.85, 0.55)
+@export var counter_glint_energy: float = 1.6
+
+@export_group("Finisher")
+## The hero moves to this distance from the enemy before the blow falls.
+@export var finisher_distance: float = 1.55
+## Fastest he may stride in, and step back when he stands too close (m/s).
+@export var finisher_stride_speed: float = 6.5
+@export var finisher_back_step_speed: float = 2.5
+## Portion of the windup in which he gets into place, 0..1.
+@export_range(0.1, 1.0) var finisher_stride_ratio: float = 0.85
+
 @export_group("Getting hit")
 @export var stagger_time: float = 0.4
+## Share of the knockback that still moves the hero when his swing holds.
+@export_range(0.0, 1.0) var armored_knockback_scale: float = 0.3
 
 @export_group("Sword poses (pivot rotation, degrees)")
 @export var rest_pose: Vector3 = Vector3(-50.0, -10.0, 0.0)
@@ -76,6 +121,7 @@ enum State { IDLE, WINDUP, ACTIVE, RECOVERY, STAGGER, GUARD_BROKEN, CHARGING }
 @export var health: HealthComponent
 @export var stamina: StaminaComponent
 @export var knockback: KnockbackComponent
+@export var finisher: FinisherComponent
 @export var hitbox: HitboxComponent
 @export var hurtbox: HurtboxComponent
 ## The node the hero faces with (-Z forward); used for block direction.
@@ -89,6 +135,8 @@ enum State { IDLE, WINDUP, ACTIVE, RECOVERY, STAGGER, GUARD_BROKEN, CHARGING }
 
 var state: State = State.IDLE
 var current_attack: AttackData = null
+## The reeling enemy the current finisher is meant for.
+var finisher_target: Enemy = null
 ## 1 = normal swing, up to the attack's charge_power_multiplier when charged.
 var current_power: float = 1.0
 
@@ -98,7 +146,22 @@ var _buffered_attack: StringName = &""
 var _buffer_left: float = 0.0
 var _block_held: bool = false
 var _heavy_held: bool = false
+var _light_held: bool = false
 var _was_blocking: bool = false
+## The current charge is held with the light button, not the heavy one.
+var _charges_with_light: bool = false
+## Where the sword was when charging began.
+var _charge_from: Quaternion = Quaternion.IDENTITY
+var _cleave_time: float = 0.0
+var _cleave_push_left: float = 0.0
+## Enemies met by the current cleaving swing.
+var _cleave_hits: int = 0
+## Time left in which the raised guard parries.
+var _parry_left: float = 0.0
+var _current_parry_window: float = 0.0
+var _since_block_press: float = INF
+var _counter_left: float = 0.0
+var _sword_material: StandardMaterial3D = null
 ## Set by the controller while something else owns the body (dodge roll).
 var _external_lock: bool = false
 var _pose_tween: Tween = null
@@ -114,6 +177,12 @@ func _ready() -> void:
 	hitbox.blade_stopped.connect(_on_blade_stopped)
 	hurtbox.hit_received.connect(_on_hurtbox_hit_received)
 	sword_pivot.rotation_degrees = rest_pose
+	if sword_mesh != null:
+		_sword_material = (sword_mesh.get_active_material(0) as StandardMaterial3D).duplicate()
+		_sword_material.emission_enabled = true
+		_sword_material.emission = counter_glint_color
+		_sword_material.emission_energy_multiplier = 0.0
+		sword_mesh.material_override = _sword_material
 
 
 # --- Input from the controller ---------------------------------------------
@@ -124,13 +193,26 @@ func request_attack(kind: StringName) -> void:
 	_buffer_left = input_buffer_time
 
 
+## Forgets a remembered attack press (the player decided to roll instead).
+func clear_buffered_attack() -> void:
+	_buffered_attack = &""
+	_buffer_left = 0.0
+
+
 func set_block_held(held: bool) -> void:
+	if held and not _block_held:
+		_open_parry_window()
 	_block_held = held
 
 
 ## While held at the top of a chargeable windup, the blow keeps charging.
 func set_heavy_held(held: bool) -> void:
 	_heavy_held = held
+
+
+## Held through the windup, a light attack becomes the wide sweep.
+func set_light_held(held: bool) -> void:
+	_light_held = held
 
 
 func set_external_lock(locked: bool) -> void:
@@ -148,6 +230,11 @@ func is_charging() -> bool:
 	return state == State.CHARGING
 
 
+## True from the first step of a finisher until the sword is pulled free.
+func is_finishing() -> bool:
+	return is_attacking() and current_attack.is_finisher
+
+
 ## 0..1 while charging.
 func get_charge_ratio() -> float:
 	if state != State.CHARGING or current_attack == null:
@@ -156,7 +243,18 @@ func get_charge_ratio() -> float:
 
 
 func is_blocking() -> bool:
-	return state == State.IDLE and _block_held and not _external_lock
+	# A quick tap keeps the guard up until its parry window has passed.
+	return state == State.IDLE and (_block_held or _parry_left > 0.0) and not _external_lock
+
+
+## True while a blow would be parried instead of merely blocked.
+func is_parrying() -> bool:
+	return is_blocking() and _parry_left > 0.0
+
+
+## True while the light button would answer with the counter attack.
+func can_counter() -> bool:
+	return _counter_left > 0.0 and counter_attack != null
 
 
 ## Stunned states take all control away from the player.
@@ -169,9 +267,20 @@ func can_move() -> bool:
 	return state == State.IDLE
 
 
-## A roll may cancel recovery, but not windup, charging or the active swing.
+## A roll may cut recovery short, but only after the sword's weight has been
+## paid for; never windup, charging or the active swing.
 func can_dodge() -> bool:
-	return state == State.IDLE or state == State.RECOVERY
+	return state == State.IDLE \
+			or (state == State.RECOVERY and _state_time >= current_attack.dodge_cancel_time)
+
+
+## True while the swing is too far along for a small blow to stop it.
+func is_armored() -> bool:
+	if current_attack == null or current_attack.armor <= 0.0:
+		return false
+	if state == State.WINDUP:
+		return _state_time >= current_attack.windup_time * current_attack.armor_start_ratio
+	return state == State.CHARGING or state == State.ACTIVE
 
 
 ## The hero may still turn during windup and charging to aim the swing.
@@ -182,8 +291,10 @@ func can_turn_while_attacking() -> bool:
 ## Forward step speed this frame while attacking (m/s). The step swells and
 ## fades like a real weight shift instead of switching on and off.
 func get_lunge_speed() -> float:
-	if current_attack == null:
-		return 0.0
+	if current_attack == null or _cleave_hits > 0:
+		return 0.0  # leaning on someone with the blade: he stands firm
+	if is_finishing() and is_instance_valid(finisher_target):
+		return _get_finisher_stride()
 	var lunge_windup: float = current_attack.windup_time * current_attack.lunge_start_ratio
 	var window: float = lunge_windup + current_attack.active_time
 	if window <= 0.0:
@@ -197,6 +308,15 @@ func get_lunge_speed() -> float:
 		return 0.0
 	var t: float = clampf(elapsed / window, 0.0, 1.0)
 	return current_attack.lunge_speed * lunge_peak_scale * sin(t * PI)
+
+
+## Steps in (or back) so that the great blow lands with the middle of the blade.
+func _get_finisher_stride() -> float:
+	if state != State.WINDUP:
+		return 0.0
+	var time_left: float = maxf(current_attack.windup_time * finisher_stride_ratio - _state_time, 0.05)
+	var gap: float = finisher_target.distance_to(facing.global_position) - finisher_distance
+	return clampf(gap / time_left, -finisher_back_step_speed, finisher_stride_speed)
 
 
 ## The hero was killed: the sword drops to his side.
@@ -220,6 +340,10 @@ func cancel_attack() -> void:
 
 func _physics_process(delta: float) -> void:
 	_state_time += delta
+	_since_block_press += delta
+	_parry_left = maxf(_parry_left - delta, 0.0)
+	_counter_left = maxf(_counter_left - delta, 0.0)
+	_update_glint()
 	if _buffer_left > 0.0:
 		_buffer_left -= delta
 		if _buffer_left <= 0.0:
@@ -234,13 +358,18 @@ func _physics_process(delta: float) -> void:
 		State.WINDUP:
 			if _state_time >= current_attack.windup_time:
 				if current_attack.chargeable and _heavy_held:
-					_set_state(State.CHARGING)
+					_begin_charging(false)
+				elif current_attack.held_version != null and _light_held:
+					if _state_time >= current_attack.windup_time + held_version_delay:
+						_begin_held_version()
 				else:
 					_enter_active(1.0)
 		State.CHARGING:
 			_process_charging()
 		State.ACTIVE:
-			if _state_time >= current_attack.active_time:
+			if current_attack.cleaves:
+				_process_cleave(delta)
+			elif _state_time >= current_attack.active_time:
 				_enter_recovery()
 		State.RECOVERY:
 			if _buffered_attack != &"" and _state_time >= current_attack.combo_window_start:
@@ -265,9 +394,26 @@ func _physics_process(delta: float) -> void:
 		stamina.regen_scale = 1.0
 
 
+func _begin_charging(with_light: bool) -> void:
+	_charges_with_light = with_light
+	_charge_from = sword_pivot.quaternion
+	_set_state(State.CHARGING)
+
+
+## The button is still down at the top of the windup: a bigger blow begins.
+func _begin_held_version() -> void:
+	var attack: AttackData = current_attack.held_version
+	if not stamina.try_consume(attack.stamina_cost):
+		_enter_active(1.0)  # too tired: it stays an ordinary cut
+		return
+	current_attack = attack
+	_begin_charging(true)
+	attack_started.emit(attack)
+
+
 func _process_charging() -> void:
 	var ratio: float = get_charge_ratio()
-	if not _heavy_held or ratio >= 1.0:
+	if not (_light_held if _charges_with_light else _heavy_held) or ratio >= 1.0:
 		var power: float = lerpf(1.0, current_attack.charge_power_multiplier, ratio)
 		charge_released.emit(power)
 		_enter_active(power)
@@ -276,14 +422,31 @@ func _process_charging() -> void:
 	if _pose_tween != null and _pose_tween.is_valid():
 		_pose_tween.kill()
 	var tremble: float = charge_tremble_degrees * ratio
-	sword_pivot.rotation_degrees = current_attack.windup_pose + Vector3(
+	var pose: Vector3 = current_attack.windup_pose + Vector3(
 			randf_range(-tremble, tremble), randf_range(-tremble, tremble), randf_range(-tremble, tremble))
+	var drawn: float = clampf(_state_time / maxf(held_version_draw_time, 0.01), 0.0, 1.0)
+	if _charges_with_light and drawn < 1.0:
+		sword_pivot.quaternion = _charge_from.slerp(_quat_of(pose), smoothstep(0.0, 1.0, drawn))
+	else:
+		sword_pivot.rotation_degrees = pose
 
 
 func _try_start_buffered(chaining: bool) -> bool:
 	var attack: AttackData = null
 	var next_index: int = -1
+	if can_counter() and not chaining and _buffered_attack != &"heavy":
+		_buffered_attack = &"counter"
+	var reeling: Enemy = null
+	if _buffered_attack == &"heavy" and finisher != null and finisher_attack != null:
+		reeling = finisher.find_target()
+		if reeling != null:
+			_buffered_attack = &"finisher"
 	match _buffered_attack:
+		&"finisher":
+			attack = finisher_attack
+		&"counter":
+			attack = counter_attack
+			next_index = 1  # a following light attack goes on with the combo finisher
 		&"heavy":
 			attack = heavy_attack
 		&"sprint":
@@ -308,20 +471,31 @@ func _try_start_buffered(chaining: bool) -> bool:
 	_buffered_attack = &""
 	_buffer_left = 0.0
 	_combo_index = next_index
+	_counter_left = 0.0
 	_start_attack(attack)
+	if reeling != null:
+		finisher_target = reeling
+		reeling.combat.hold_for_finisher(attack.windup_time + attack.active_time + 0.1)
 	return true
 
 
 func _start_attack(attack: AttackData) -> void:
 	var pull_free: bool = _blade_in_target and state == State.RECOVERY
+	var chaining: bool = state == State.RECOVERY
 	_blade_in_target = false
 	_end_swing()
 	current_attack = attack
 	current_power = 1.0
+	finisher_target = null
 	_set_state(State.WINDUP)
 	# Slow, heavy lift: fast at first, easing into the top of the windup.
 	if pull_free:
 		_pull_free_into(attack)
+	elif chaining or attack == counter_attack:
+		# Straight out of the guard or the last swing, the shortest way round.
+		var tween: Tween = _new_pose_tween()
+		_append_slerp(tween, sword_pivot.quaternion, _quat_of(attack.windup_pose), attack.windup_time * 0.9, Tween.EASE_OUT)
+		tween.tween_callback(func() -> void: sword_pivot.rotation_degrees = attack.windup_pose)
 	else:
 		_tween_pose(attack.windup_pose, attack.windup_time, Tween.EASE_OUT)
 	attack_started.emit(attack)
@@ -344,12 +518,59 @@ func _pull_free_into(attack: AttackData) -> void:
 func _enter_active(power: float) -> void:
 	current_power = power
 	_blade_in_target = false
+	_cleave_hits = 0
 	_set_state(State.ACTIVE)
-	# The blade accelerates through the arc.
-	_tween_pose(current_attack.strike_pose, current_attack.active_time, Tween.EASE_IN)
+	if current_attack.cleaves:
+		_cleave_time = 0.0
+		_cleave_push_left = cleave_push_time
+		if _pose_tween != null and _pose_tween.is_valid():
+			_pose_tween.kill()
+		sword_pivot.rotation_degrees = current_attack.windup_pose
+	else:
+		# The blade accelerates through the arc.
+		_tween_pose(current_attack.strike_pose, current_attack.active_time, Tween.EASE_IN)
 	hitbox.activate(current_attack, power)
 	if sword_trail != null:
 		sword_trail.start()
+
+
+## Turns the blade by hand instead of with a tween: after a hit it keeps leaning on
+## the enemy and only moves on as he is thrown out of the way.
+func _process_cleave(delta: float) -> void:
+	var attack: AttackData = current_attack
+	var before: Vector3 = hitbox.ease_out_of_targets(_get_cleave_pose(_cleave_time), attack.windup_pose)
+	_cleave_time = _get_time_of_cleave_pose(before)
+	var wanted_time: float = minf(_cleave_time + delta, attack.active_time)
+	var free_share: float = hitbox.get_free_share(before, _get_cleave_pose(wanted_time))
+	if free_share >= 1.0:
+		_cleave_time = wanted_time
+	else:
+		var reached: float = lerpf(_get_cleave_progress(_cleave_time), _get_cleave_progress(wanted_time), free_share)
+		_cleave_time = _get_cleave_time(reached)
+		_cleave_push_left -= delta
+	sword_pivot.rotation_degrees = _get_cleave_pose(_cleave_time)
+	if _cleave_time >= attack.active_time - 0.0001:
+		_enter_recovery()
+	elif _cleave_push_left <= 0.0:
+		_stop_blade(sword_pivot.rotation_degrees)
+
+
+## The blade gathers speed through the arc.
+func _get_cleave_progress(time: float) -> float:
+	return pow(clampf(time / current_attack.active_time, 0.0, 1.0), 2.0)
+
+
+func _get_cleave_time(progress: float) -> float:
+	return sqrt(clampf(progress, 0.0, 1.0)) * current_attack.active_time
+
+
+func _get_time_of_cleave_pose(pose: Vector3) -> float:
+	var arc: Vector3 = current_attack.strike_pose - current_attack.windup_pose
+	return _get_cleave_time((pose - current_attack.windup_pose).dot(arc) / arc.length_squared())
+
+
+func _get_cleave_pose(time: float) -> Vector3:
+	return current_attack.windup_pose.lerp(current_attack.strike_pose, _get_cleave_progress(time))
 
 
 func _enter_recovery() -> void:
@@ -358,11 +579,20 @@ func _enter_recovery() -> void:
 	# Shortest way back to the guard (no sweeping back through the arc).
 	var rest: Vector3 = _clear_rest_pose()
 	var tween: Tween = _new_pose_tween()
-	_append_slerp(tween, sword_pivot.quaternion, _quat_of(rest), current_attack.recovery_time, Tween.EASE_IN_OUT)
+	var from: Quaternion = sword_pivot.quaternion
+	var time: float = current_attack.recovery_time
+	if current_attack.cleaves:
+		# Up and over, not back through whoever is still standing in front.
+		var lift: Quaternion = _lifted(from)
+		_append_slerp(tween, from, lift, time * 0.45, Tween.EASE_IN_OUT)
+		from = lift
+		time *= 0.55
+	_append_slerp(tween, from, _quat_of(rest), time, Tween.EASE_IN_OUT)
 	tween.tween_callback(func() -> void: sword_pivot.rotation_degrees = rest)
 
 
 func _end_swing() -> void:
+	_cleave_hits = 0
 	hitbox.deactivate()
 	if sword_trail != null:
 		sword_trail.stop()
@@ -375,6 +605,35 @@ func _set_state(new_state: State) -> void:
 
 
 # --- Blocking -----------------------------------------------------------------
+
+## Each fresh press gives a short window; pressing in a hurry shrinks it.
+func _open_parry_window() -> void:
+	if _since_block_press < parry_spam_time:
+		_current_parry_window = maxf(_current_parry_window * 0.5, parry_window_min)
+	else:
+		_current_parry_window = parry_window
+	_since_block_press = 0.0
+	_parry_left = _current_parry_window
+
+
+func _parry(hit: HitData) -> void:
+	hit.blocked = true
+	hit.parried = true
+	_parry_left = 0.0
+	_since_block_press = INF  # a clean parry wipes the mashing penalty
+	_counter_left = counter_window
+	_spawn_block_effect(1.7)
+	HitStop.freeze(parry_hit_stop)
+	_shake(2.5)
+	hit_parried.emit(hit)
+
+
+func _update_glint() -> void:
+	if _sword_material == null:
+		return
+	var left: float = _counter_left / counter_window if counter_window > 0.0 else 0.0
+	_sword_material.emission_energy_multiplier = counter_glint_energy * sqrt(left)
+
 
 func _update_blocking() -> void:
 	var blocking: bool = is_blocking()
@@ -397,7 +656,7 @@ func _is_in_block_arc(hit: HitData) -> bool:
 	return rad_to_deg(forward.normalized().angle_to(to_attacker)) <= block_angle_degrees
 
 
-func _spawn_block_effect() -> void:
+func _spawn_block_effect(size: float = 1.0) -> void:
 	if block_effect == null:
 		return
 	var effect: Node3D = block_effect.instantiate() as Node3D
@@ -405,13 +664,16 @@ func _spawn_block_effect() -> void:
 	world.add_child(effect)
 	# Where the blade crosses in front of the chest.
 	effect.global_position = facing.global_position + Vector3.UP * 1.3 - facing.global_basis.z * 0.6
-	effect.global_basis = facing.global_basis
+	effect.global_basis = facing.global_basis.scaled(Vector3.ONE * size)
 
 
 # --- Being hit ----------------------------------------------------------------
 
 func _on_hurtbox_hit_received(hit: HitData) -> void:
 	if is_blocking() and _is_in_block_arc(hit):
+		if is_parrying():
+			_parry(hit)
+			return
 		hit.blocked = true
 		var cost: float = hit.damage * block_stamina_per_damage
 		if stamina.has_stamina(cost):
@@ -434,8 +696,15 @@ func _on_hurtbox_hit_received(hit: HitData) -> void:
 		guard_broken.emit()
 		return
 
-	knockback.apply(hit.knockback)  # before the damage: a killing blow decides which way he falls
+	var holds: bool = is_armored() and hit.poise_damage <= current_attack.armor \
+			and hit.damage < health.current_health
+	# Before the damage: a killing blow decides which way he falls.
+	knockback.apply(hit.knockback * (armored_knockback_scale if holds else 1.0))
 	health.take_damage(hit.damage)
+	if holds:
+		_shake(2.0)
+		hit_shrugged_off.emit(hit)
+		return
 	if not health.is_dead():
 		_interrupt(State.STAGGER)
 		_tween_pose(rest_pose + Vector3(25.0, 0.0, 0.0), 0.15, Tween.EASE_OUT)
@@ -449,6 +718,7 @@ func _interrupt(new_state: State) -> void:
 	_combo_index = -1
 	_buffered_attack = &""
 	_buffer_left = 0.0
+	_counter_left = 0.0
 	_set_state(new_state)
 
 
@@ -463,12 +733,23 @@ func _on_hitbox_hit_landed(hurtbox_hit: HurtboxComponent, hit: HitData) -> void:
 	Events.hit_landed.emit(hit.attacker, target, hit.damage)
 
 
-## The edge met something solid: the sword stops where it touched instead of
-## passing through, bites for a moment, springs back, is pulled up clear of the
-## target and only then returns to the guard.
+## The edge met something solid.
 func _on_blade_stopped(contact_rotation_degrees: Vector3, _contact_point: Vector3) -> void:
 	if state != State.ACTIVE or current_attack == null:
 		return
+	if not current_attack.cleaves:
+		_stop_blade(contact_rotation_degrees)
+		return
+	# A cleaving blade only pauses here; _process_cleave carries on.
+	sword_pivot.rotation_degrees = contact_rotation_degrees
+	_cleave_time = _get_time_of_cleave_pose(contact_rotation_degrees)
+	_cleave_push_left = cleave_push_time
+	_cleave_hits += 1
+
+
+## The sword stops where it touched instead of passing through, bites for a moment,
+## springs back, is pulled up clear of the target and only then returns to the guard.
+func _stop_blade(contact_rotation_degrees: Vector3) -> void:
 	var tween: Tween = _new_pose_tween()
 	sword_pivot.rotation_degrees = contact_rotation_degrees
 	_end_swing()

@@ -24,6 +24,8 @@ extends CharacterBody3D
 @export var sprint_turn_speed: float = 4.0
 ## Turn speed while winding up an attack (small, so swings can be aimed a bit).
 @export var attack_turn_speed: float = 4.0
+## Turn speed towards the enemy while winding up a finisher.
+@export var finisher_turn_speed: float = 14.0
 ## Speed multiplier when asked to move straight away from where the body faces.
 ## The hero turns first and only then picks up speed.
 @export_range(0.0, 1.0) var reverse_speed_factor: float = 0.3
@@ -48,9 +50,14 @@ extends CharacterBody3D
 ## Dodge with no movement input: a short hop backwards instead of a roll.
 @export_range(0.0, 1.0) var backstep_distance_factor: float = 0.6
 
+## A dodge pressed while a swing still holds the hero is remembered this long.
+@export var dodge_buffer_time: float = 0.35
+
 @export_group("Getting hit")
 ## How far the body rocks away from an unblocked blow (degrees).
 @export var hit_flinch_degrees: float = 14.0
+## Smaller rock when a heavy swing carries him through the blow.
+@export var armored_flinch_degrees: float = 6.0
 
 @onready var health: HealthComponent = %HealthComponent
 @onready var stamina: StaminaComponent = %StaminaComponent
@@ -60,11 +67,14 @@ extends CharacterBody3D
 @onready var knockback: KnockbackComponent = %KnockbackComponent
 @onready var body_motion: BodyMotionComponent = %Model
 @onready var visual: Node3D = %Visual
+## Decides which of the enemies around him may attack.
+@onready var attack_turns: AttackTurnsComponent = %AttackTurnsComponent
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _dodge_time: float = -1.0  # time since roll start, -1 = not rolling
 var _dodge_direction: Vector3 = Vector3.ZERO
 var _dodge_speed_scale: float = 1.0
+var _dodge_buffer_left: float = 0.0
 var _recovery_left: float = 0.0
 var _winded_left: float = 0.0
 ## Sprint stays blocked after stamina runs out until the button is released.
@@ -79,6 +89,7 @@ func _ready() -> void:
 	stamina.exhausted.connect(_on_stamina_exhausted)
 	lock_on.target_changed.connect(_on_lock_on_target_changed)
 	combat.staggered.connect(_on_staggered)
+	combat.hit_shrugged_off.connect(_on_hit_shrugged_off)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -87,10 +98,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"lock_on"):
 		lock_on.toggle(camera.get_flat_forward())
 	elif event.is_action_pressed(&"dodge"):
-		_try_dodge()
+		_request_dodge()
 	elif event.is_action_pressed(&"attack_light"):
+		_dodge_buffer_left = 0.0  # the last button pressed wins
 		combat.request_attack(&"sprint" if is_sprinting() else &"light")
 	elif event.is_action_pressed(&"attack_heavy"):
+		_dodge_buffer_left = 0.0
 		combat.request_attack(&"heavy")
 
 
@@ -99,10 +112,19 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= _gravity * delta
 	if _winded_left > 0.0:
 		_winded_left -= delta
+	if _dodge_buffer_left > 0.0:
+		_dodge_buffer_left -= delta
+		if combat.is_stunned() or health.is_dead():
+			_dodge_buffer_left = 0.0
+		elif combat.can_dodge():
+			_dodge_buffer_left = 0.0
+			_try_dodge()
 
 	var alive: bool = not health.is_dead()
 	combat.set_block_held(alive and Input.is_action_pressed(&"block"))
+	combat.set_light_held(alive and Input.is_action_pressed(&"attack_light"))
 	combat.set_heavy_held(alive and Input.is_action_pressed(&"attack_heavy"))
+	camera.close_up = combat.is_finishing()
 	combat.set_external_lock(is_dodging() or is_recovering() or not alive)
 
 	_sprinting = false
@@ -208,7 +230,10 @@ func _process_locomotion(delta: float) -> void:
 
 func _process_attack_movement(delta: float) -> void:
 	# The body commits to the swing: only the lunge moves it forward.
-	if combat.can_turn_while_attacking():
+	if combat.is_finishing() and is_instance_valid(combat.finisher_target):
+		if combat.can_turn_while_attacking():
+			_face(combat.finisher_target.global_position - global_position, finisher_turn_speed, delta)
+	elif combat.can_turn_while_attacking():
 		var aim: Vector3 = get_move_direction()
 		if lock_on.is_locked():
 			aim = lock_on.current_target.global_position - global_position
@@ -216,6 +241,15 @@ func _process_attack_movement(delta: float) -> void:
 			_face(aim, attack_turn_speed, delta)
 	var lunge: Vector3 = get_facing() * combat.get_lunge_speed()
 	_apply_horizontal(lunge, acceleration * 2.0, delta)
+
+
+## Rolls now, or as soon as the swing in progress lets go of the hero.
+func _request_dodge() -> void:
+	combat.clear_buffered_attack()
+	if combat.is_attacking() and not combat.can_dodge():
+		_dodge_buffer_left = dodge_buffer_time
+		return
+	_try_dodge()
 
 
 func _try_dodge() -> void:
@@ -291,6 +325,10 @@ func _on_lock_on_target_changed(target: Node3D) -> void:
 
 func _on_staggered() -> void:
 	body_motion.play_flinch(knockback.velocity, hit_flinch_degrees)
+
+
+func _on_hit_shrugged_off(hit: HitData) -> void:
+	body_motion.play_flinch(hit.knockback, armored_flinch_degrees)
 
 
 func _on_died() -> void:

@@ -15,22 +15,56 @@ Godot 4.6+ ile yapılan karanlık ortaçağ açık dünya aksiyon RPG demosu. Ay
 | Koş | Shift | L3 |
 | Yuvarlan (yönle) / geri sıçra (yönsüz) | Space | B |
 | Hafif saldırı (3'lü kombo) | Sol tık | RB |
+| Geniş savuruş (birkaç düşmana) | Sol tık basılı tut, bırak | RB basılı tut, bırak |
 | Koşarken saldırı | Shift + yön + Sol tık | L3 + RB |
 | Ağır saldırı (basılı tut = güçlendir) | F | RT |
 | Blok (basılı tut) | Sağ tık | LB |
+| Karşı vuruş | Darbeden hemen önce Sağ tık, sonra Sol tık | LB, sonra RB |
+| Bitirici vuruş | Düşman sersemleyince F | RT |
 | Hedef kilitle | Orta tık / Tab | R3 |
 | Fareyi serbest bırak | Esc | Start |
 
 ## Kılıç nasıl vurur
 Hasar, görünen kılıç ağzına bağlı: kılıç düşmana değdiği anda hasar verir, değmezse vermez. Kılıç değdiği yerde durur (içinden geçmez), kısa bir an saplanır, geri seker ve yukarı çekilerek toparlanır. Düşmanın yanında dururken kılıç onun içine girmesin diye hafifçe kalkar. Ayarlar: `Visual/Hitbox` (kılıç ağzının uzunluğu, kalınlığı) ve `PlayerCombat` > Blade contact.
 
+## Kılıcın ağırlığı
+- **Dayanma:** ağır vuruş ve kombonun üçüncü vuruşu, hazırlığın yarısından sonra küçük darbelerle kesilmez (hasarı yine alırsın). Haydutun tepeden ağır darbesi yine durdurur. Ayar: saldırı dosyalarında `Armor`, `Armor Start Ratio`.
+- **Denge hasarı:** düşmanı sersemletme gücü artık hasardan ayrı (`Poise Damage`). Doldurulan ağır vuruşta artar.
+- **Bedel:** vuruştan hemen sonra yuvarlanamazsın, hafifte 0,12 sn, ağırda 0,30 sn beklersin (`Dodge Cancel Time`). Erken basarsan oyun hatırlar ve ilk fırsatta yuvarlanır.
+- Neden böyle: [docs/dovus_analizi.md](docs/dovus_analizi.md).
+
+## Zamanlamalı blok ve karşı vuruş
+- **Tam anında blok:** darbe değmeden önceki 0,20 saniye içinde sağ tıklarsan hasar da stamina kaybı da olmaz. Haydut 1,2 saniye açık kalır ve kılıcın parlar.
+- **Karşı vuruş:** kılıç parlarken (0,9 sn) sol tık, hızlı ve haydutu sersemleten bir vuruş yapar.
+- **Basılı tutulan blok:** korur ama stamina yer, haydut 0,35 saniyede toparlanır.
+- **Art arda basmak:** yarım saniye içinde tekrar basarsan süre her seferinde yarıya iner, en az 0,07 saniye kalır.
+- Ayarlar: `PlayerCombat` > Timed block, `scenes/player/attacks/counter.tres`, haydutta `EnemyCombat` > `Recoil Time`, `Parried Recoil Time`.
+
+## Bitirici vuruş
+- Haydut sersemleyince 1,6 saniye sallanır ve başının üstünde **F: Bitir** yazar. Sersemleten vuruş onu uzağa fırlatmaz, birkaç adım geriletir. Yakınındaysan (3,6 m) ve ona dönüksen F'ye bas.
+- Kahraman doğru mesafeye kendisi yürür, kamera yaklaşır ve kılıç tepeden iner: 90 hasar, stamina harcamaz. Vuruş inene kadar haydut toparlanamaz, küçük ya da ağır darbeler kahramanı durdurmaz (hasarı yine alır).
+- Her sersemlemede bir bitirici yapılabilir. Yaşarsa 0,6 saniyede toparlanıp geri sıçrar.
+- Ayarlar: `scenes/player/attacks/finisher.tres`, `PlayerCombat` > Finisher, `FinisherComponent` (mesafe, açı), haydutta `EnemyCombat` > `Stagger Time`.
+
+## Kalabalığa karşı geniş savuruş
+- **Sol tıkı basılı tutup bırakınca** kahraman kılıcı geriye alır ve önündeki herkesi biçen yatay bir savuruş yapar. Ne kadar beklersen o kadar güçlü: 30-45 hasar. Toplam 32 stamina harcar, yetmezse normal hafif vuruş çıkar.
+- Kılıç yine kimsenin içinden geçmez: değdiği düşmana dayanır, onu yana fırlatır, yolu açılınca sıradakine devam eder. Önü sıkışıksa takılıp kalır.
+- Ayarlar: `scenes/player/attacks/sweep.tres`, `PlayerCombat` > Cleaving ve Charging.
+
+## Haydut kampı (üç kişi)
+Başlangıç noktasının sol ilerisinde, ikinci kamp ateşinde. Biri seni görürse diğerlerini uyarır.
+- **Sıra:** aynı anda en fazla iki haydut saldırır, iki saldırı arasında en az 0,7 saniye olur. Sırası gelmeyen çevrende dolaşır.
+- Haydutların kılıcı birbirinin içinden de geçmez.
+- Ölenler 25 saniye sonra geri gelir (`main.tscn` > `CampBandit1-3` > `Respawn Delay`).
+- Ayarlar: Player sahnesinde `AttackTurnsComponent` (kaç kişi saldırabilir, aralıklar), davranış ağacında `Wait for a turn`.
+
 ## Haydut (ilk düşman)
 Kamp ateşinin başında bekler (başlangıç noktasının sağ ilerisinde). Seni görürse, çok yaklaşırsan ya da yakınında koşarsan fark eder, silahını kaldırıp üstüne gelir.
 
 - **Saldırıları:** yatay kesik, iki vuruşluk kombo, yavaş ama ağır tepeden darbe. Darbe inmeden hemen önce kılıcı parlar: blok ya da yuvarlanma anı.
-- **Blok** (sağ tık): silahı geri seker, yaklaşık bir saniye savunmasız kalır.
+- **Blok** (sağ tık): silahı geri seker ama çabuk toparlanır. Tam anında bloklarsan 1,2 saniye savunmasız kalır.
 - **Yuvarlanma** (Space): kılıcı içinden geçer, hasar almazsın. Vuruşa başladıktan sonra yana da kaçabilirsin.
-- **Denge:** hafif vuruş onu irkiltir ama başladığı saldırıyı durdurmaz. Üst üste üçüncü hafif vuruş ya da tek ağır vuruş sersemletir. Sersemledikten sonra bir kez geri sıçrar.
+- **Denge:** hafif vuruş onu irkiltir ama başladığı saldırıyı durdurmaz. Üst üste üçüncü hafif vuruş, basılı tutularak doldurulmuş tek ağır vuruş ya da ağır + hafif vuruş sersemletir. Sersemledikten sonra bir kez geri sıçrar.
 - Ölünce yere devrilir, bir süre sonra yerine geri gelir. Sen ölürsen "Öldün" yazar ve oyun 4 saniye sonra baştan başlar.
 
 Ayarlar: `scenes/enemies/bandit/bandit.tscn` (can, hız: en üstteki `Bandit` node'u ve `HealthComponent`; denge ve sersemleme: `EnemyCombat`; görüş: `PerceptionComponent`), saldırılar `scenes/enemies/bandit/attacks/*.tres`. Davranış ağacı `bandit_tree.tres`: çift tıklayınca LimboAI editöründe açılır. Yeniden doğma süresi `main.tscn` içindeki `Bandit` > `Respawn Delay` (0 = geri gelmez).
@@ -48,6 +82,10 @@ godot --headless --path . --script res://tests/combat_test.gd
 godot --headless --path . --script res://tests/feel_test.gd
 godot --headless --path . --script res://tests/blade_contact_test.gd
 godot --headless --path . --fixed-fps 60 --script res://tests/bandit_test.gd
+godot --headless --path . --fixed-fps 60 --script res://tests/weight_test.gd
+godot --headless --path . --fixed-fps 60 --script res://tests/parry_test.gd
+godot --headless --path . --fixed-fps 60 --script res://tests/finisher_test.gd
+godot --headless --path . --fixed-fps 60 --script res://tests/crowd_test.gd
 ```
 
 Kısa bir oyun videosu (PNG kareleri) kaydetmek için:

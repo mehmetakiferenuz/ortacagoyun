@@ -22,17 +22,22 @@ enum State { IDLE, WINDUP, ACTIVE, RECOVERY, RECOIL, FLINCH, STAGGER, DEAD }
 ## Seconds without a hit before poise is full again.
 @export var poise_reset_time: float = 3.0
 @export var flinch_time: float = 0.28
-@export var stagger_time: float = 0.95
+## Long enough to step in and answer with a finisher.
+@export var stagger_time: float = 1.6
+## What is left of the stagger when he survives a finisher.
+@export var finished_stagger_time: float = 0.6
 
 @export_group("Attacking")
-## Seconds the weapon is thrown back after hitting a raised guard.
-@export var recoil_time: float = 0.85
+## Seconds the weapon is thrown back after hitting a guard that was simply held.
+@export var recoil_time: float = 0.35
+## The same after a timed block: wide open for a counter.
+@export var parried_recoil_time: float = 1.2
 ## The enemy stops turning this long before the blow falls, so it can be dodged.
 @export var commit_time: float = 0.18
 ## Peak of the lunge curve relative to the attack's lunge_speed.
 @export var lunge_peak_scale: float = 1.5
 ## The blade glints this long before the blow falls: the cue to block or roll.
-@export var tell_time: float = 0.22
+@export var tell_time: float = 0.4
 @export var tell_color: Color = Color(1.0, 0.8, 0.5)
 @export var tell_energy: float = 2.5
 
@@ -45,6 +50,8 @@ enum State { IDLE, WINDUP, ACTIVE, RECOVERY, RECOIL, FLINCH, STAGGER, DEAD }
 ## Layers the raised weapon keeps out of (world + player body).
 @export_flags_3d_physics var guard_clearance_mask: int = 3
 @export var recoil_pose: Vector3 = Vector3(35.0, 0.0, -35.0)
+## Thrown much further back by a timed block.
+@export var parried_pose: Vector3 = Vector3(70.0, 0.0, -50.0)
 @export var stagger_pose: Vector3 = Vector3(20.0, 0.0, -75.0)
 @export var dead_pose: Vector3 = Vector3(0.0, 0.0, -150.0)
 
@@ -71,9 +78,15 @@ var poise: float = 0.0
 
 var _state_time: float = 0.0
 var _queue: Array[AttackData] = []
+## When the current stagger ends, counted from its start.
+var _stagger_end: float = 0.0
+## A finisher is on its way: he stays put until it lands.
+var _finisher_coming: bool = false
+var _was_finished: bool = false
 var _since_hit: float = 0.0
 var _on_guard: bool = false
 var _last_hit_blocked: bool = false
+var _last_hit_parried: bool = false
 ## The guard is currently pulled back because the player is too close.
 var _guard_is_close: bool = false
 var _pose_tween: Tween = null
@@ -123,6 +136,9 @@ func take_poise_damage(amount: float) -> bool:
 	poise -= amount
 	if poise <= 0.0:
 		poise = max_poise
+		_stagger_end = stagger_time
+		_finisher_coming = false
+		_was_finished = false
 		_interrupt(State.STAGGER)
 		_slerp_pose(stagger_pose, 0.2)
 		staggered.emit()
@@ -132,6 +148,32 @@ func take_poise_damage(amount: float) -> bool:
 		_interrupt(State.FLINCH)
 		_slerp_pose(_idle_pose(), 0.2)
 	return false
+
+
+## Reeling and open to a finisher (one per stagger).
+func can_be_finished() -> bool:
+	return state == State.STAGGER and not _finisher_coming and not _was_finished
+
+
+## Reeling with nobody on him yet: he sways on his feet.
+func is_dazed() -> bool:
+	return can_be_finished()
+
+
+## The hero has started a finisher: keep reeling for at least `seconds` more.
+func hold_for_finisher(seconds: float) -> void:
+	if state != State.STAGGER:
+		return
+	_finisher_coming = true
+	_stagger_end = maxf(_stagger_end, _state_time + seconds)
+
+
+## A finisher landed and he lived through it.
+func survive_finisher() -> void:
+	_finisher_coming = false
+	_was_finished = true
+	if state == State.STAGGER:
+		_stagger_end = _state_time + finished_stagger_time
 
 
 func die() -> void:
@@ -207,14 +249,16 @@ func _physics_process(delta: float) -> void:
 				_begin_next_attack()
 			elif _state_time >= current_attack.recovery_time:
 				_back_to_idle(0.0)
+			elif _state_time >= blade_bite_time + blade_recoil_time + blade_lift_time:
+				_update_guard()  # the sword is up and on its way down to guard
 		State.RECOIL:
-			if _state_time >= recoil_time:
+			if _state_time >= (parried_recoil_time if _last_hit_parried else recoil_time):
 				_back_to_idle(0.3)
 		State.FLINCH:
 			if _state_time >= flinch_time:
 				_back_to_idle(0.0)
 		State.STAGGER:
-			if _state_time >= stagger_time:
+			if _state_time >= _stagger_end:
 				_back_to_idle(0.3)
 
 
@@ -230,6 +274,7 @@ func _enter_active() -> void:
 	_kill_pose_tween()
 	weapon_pivot.rotation_degrees = current_attack.windup_pose
 	_last_hit_blocked = false
+	_last_hit_parried = false
 	hitbox.activate(current_attack)
 	if state != State.ACTIVE:
 		return  # already touching the target: the blow is over
@@ -273,7 +318,8 @@ func _update_tell() -> void:
 	var glow: float = 0.0
 	if state == State.WINDUP:
 		var left: float = current_attack.windup_time - _state_time
-		glow = clampf(1.0 - left / maxf(tell_time, 0.01), 0.0, 1.0)
+		var waiting: float = clampf(left / maxf(tell_time, 0.01), 0.0, 1.0)
+		glow = 1.0 - waiting * waiting  # flares up quickly, so it reads from the start
 	_blade_material.emission_energy_multiplier = glow * tell_energy
 
 
@@ -281,6 +327,7 @@ func _update_tell() -> void:
 
 func _on_hitbox_hit_landed(hurtbox: HurtboxComponent, hit: HitData) -> void:
 	_last_hit_blocked = hit.blocked
+	_last_hit_parried = hit.parried
 	var target: Node3D = hurtbox.owner as Node3D
 	if hit.blocked:
 		attack_blocked.emit(hit)
@@ -302,7 +349,7 @@ func _on_blade_stopped(contact_rotation_degrees: Vector3, _contact_point: Vector
 	if _last_hit_blocked:
 		_queue.clear()
 		_set_state(State.RECOIL)
-		_slerp_pose(recoil_pose, 0.22, Tween.EASE_OUT)
+		_slerp_pose(parried_pose if _last_hit_parried else recoil_pose, 0.22, Tween.EASE_OUT)
 		return
 
 	_set_state(State.RECOVERY)
@@ -326,7 +373,10 @@ func _idle_pose() -> Vector3:
 
 ## Pulls the weapon back when the player walks into its point, and lowers it again.
 func _update_guard() -> void:
-	if not _on_guard or (_pose_tween != null and _pose_tween.is_running()):
+	if not _on_guard:
+		return
+	# On its way to a guard that is no longer free: turn it aside at once.
+	if _pose_tween != null and _pose_tween.is_running() and _guard_is_close:
 		return
 	if _guard_is_close == hitbox.is_blade_clear(guard_pose, guard_clearance_mask):
 		_slerp_pose(_idle_pose(), 0.15)
