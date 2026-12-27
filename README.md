@@ -62,6 +62,15 @@ Hasar, görünen kılıç ağzına bağlı: kılıç düşmana değdiği anda ha
 - Ayarlar: `scenes/player/spells/fire_wave.tres` (hasar, mana, süre, menzil, açı), Player sahnesinde `ManaComponent` (mana miktarı, dolma hızı), görüntü için `fire_wave.tscn`.
 - Yeni büyü eklemek için: yeni bir `SpellData` dosyası ve kökünde `launch(...)` olan bir sahne yeterli.
 
+## Karakter modelleri
+Kahraman ve haydut artık insan modeli. Kılıçların ölçüsü ve vuruş ayarları değişmedi: hasar yine görünen kılıcın değmesine bağlı.
+- **Dosyalar:** `assets/characters/hero`, `assets/characters/bandit`, `assets/weapons/zweihander`, `assets/weapons/bandit_sword`. Blender'da açılan kaynaklar `art_source/characters/*.blend`.
+- **Hareketler:** hazır animasyon yok. `HumanoidRigComponent` iskeleti oyun sırasında oynatır: ayaklar gerçek hıza göre adım atar, eller kılıç nereye dönerse orayı tutar, gövde kılıca göre döner. Pelerin `SpringBoneSimulator3D` ile sallanır.
+- **Ayarlar:** iskeletin altındaki `HumanoidRig` düğümünde adım uzunluğu, duruş, eğilme ve kılıcı tutma yeri.
+- Kemik adları Mixamo ile aynı, ileride Mixamo animasyonları eklenebilir.
+- Modelleri baştan üretmek için: `art_source/characters/build/README.md`.
+- Vücut ve gözler [MakeHuman](http://www.makehumancommunity.org/) / MPFB verisinden (CC0, serbest kullanım). Kıyafetler, dokular ve kılıçlar bu proje için yapıldı.
+
 ## Haydut kampı (üç kişi)
 Başlangıç noktasının sol ilerisinde, ikinci kamp ateşinde. Biri seni görürse diğerlerini uyarır.
 - **Sıra:** aynı anda en fazla iki haydut saldırır, iki saldırı arasında en az 0,7 saniye olur. Sırası gelmeyen çevrende dolaşır.

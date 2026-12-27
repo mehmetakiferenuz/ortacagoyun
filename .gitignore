@@ -6,3 +6,7 @@
 # OS
 .DS_Store
 Thumbs.db
+
+# Blender ve Python
+*.blend1
+__pycache__/

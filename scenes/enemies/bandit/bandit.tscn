@@ -13,6 +13,9 @@
 [ext_resource type="Shader" path="res://assets/vfx/health_bar.gdshader" id="11_bar_shader"]
 [ext_resource type="PackedScene" path="res://assets/vfx/blood_hit.tscn" id="12_blood"]
 [ext_resource type="BehaviorTree" path="res://scenes/enemies/bandit/bandit_tree.tres" id="13_tree"]
+[ext_resource type="PackedScene" path="res://assets/characters/bandit/bandit.glb" id="14_body"]
+[ext_resource type="PackedScene" path="res://assets/weapons/bandit_sword/bandit_sword.glb" id="15_sword"]
+[ext_resource type="Script" path="res://scripts/components/humanoid_rig_component.gd" id="16_rig"]
 
 [sub_resource type="CapsuleShape3D" id="body_shape"]
 radius = 0.38
@@ -22,55 +25,6 @@ height = 1.78
 radius = 0.38
 height = 1.78
 
-[sub_resource type="StandardMaterial3D" id="cloth_mat"]
-albedo_color = Color(0.2, 0.22, 0.17, 1)
-roughness = 0.95
-
-[sub_resource type="CapsuleMesh" id="body_mesh"]
-material = SubResource("cloth_mat")
-radius = 0.38
-height = 1.78
-
-[sub_resource type="StandardMaterial3D" id="hood_mat"]
-albedo_color = Color(0.13, 0.1, 0.08, 1)
-roughness = 1.0
-
-[sub_resource type="CylinderMesh" id="hood_mesh"]
-material = SubResource("hood_mat")
-top_radius = 0.06
-bottom_radius = 0.43
-height = 0.52
-
-[sub_resource type="CylinderMesh" id="belt_mesh"]
-material = SubResource("hood_mat")
-top_radius = 0.395
-bottom_radius = 0.395
-height = 0.09
-
-[sub_resource type="StandardMaterial3D" id="skin_mat"]
-albedo_color = Color(0.5, 0.37, 0.28, 1)
-
-[sub_resource type="BoxMesh" id="face_mesh"]
-material = SubResource("skin_mat")
-size = Vector3(0.26, 0.12, 0.12)
-
-[sub_resource type="StandardMaterial3D" id="iron_mat"]
-albedo_color = Color(0.42, 0.38, 0.34, 1)
-metallic = 0.7
-roughness = 0.6
-
-[sub_resource type="BoxMesh" id="blade_mesh"]
-material = SubResource("iron_mat")
-size = Vector3(0.035, 0.93, 0.1)
-
-[sub_resource type="BoxMesh" id="guard_mesh"]
-material = SubResource("iron_mat")
-size = Vector3(0.05, 0.05, 0.24)
-
-[sub_resource type="BoxMesh" id="grip_mesh"]
-material = SubResource("hood_mat")
-size = Vector3(0.05, 0.24, 0.05)
-
 [sub_resource type="ShaderMaterial" id="bar_mat"]
 shader = ExtResource("11_bar_shader")
 
@@ -78,10 +32,11 @@ shader = ExtResource("11_bar_shader")
 material = SubResource("bar_mat")
 size = Vector2(0.9, 0.09)
 
-[node name="Bandit" type="CharacterBody3D"]
+[node name="Bandit" type="CharacterBody3D" node_paths=PackedStringArray("model")]
 collision_layer = 4
 collision_mask = 7
 script = ExtResource("1_enemy")
+model = NodePath("Visual/Model/Body")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.89, 0)
@@ -90,45 +45,40 @@ shape = SubResource("body_shape")
 [node name="Visual" type="Node3D" parent="."]
 unique_name_in_owner = true
 
-[node name="Model" type="Node3D" parent="Visual" node_paths=PackedStringArray("body")]
+[node name="Model" type="Node3D" parent="Visual" node_paths=PackedStringArray("body", "weapon")]
 unique_name_in_owner = true
 script = ExtResource("2_motion")
 body = NodePath("../..")
 run_lean_degrees = 9.0
 reference_sprint_speed = 4.4
-lying_height = 0.36
+bob_height = 0.0
+lying_height = 0.15
+weapon = NodePath("WeaponPivot")
 
-[node name="Body" type="MeshInstance3D" parent="Visual/Model"]
-unique_name_in_owner = true
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.89, 0)
-mesh = SubResource("body_mesh")
+[node name="Body" parent="Visual/Model" instance=ExtResource("14_body")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
 
-[node name="Hood" type="MeshInstance3D" parent="Visual/Model"]
-transform = Transform3D(1, 0, 0, 0, 0.985, -0.174, 0, 0.174, 0.985, 0, 1.68, 0.05)
-mesh = SubResource("hood_mesh")
-
-[node name="Belt" type="MeshInstance3D" parent="Visual/Model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
-mesh = SubResource("belt_mesh")
-
-[node name="Face" type="MeshInstance3D" parent="Visual/Model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, -0.34)
-mesh = SubResource("face_mesh")
+[node name="HumanoidRig" type="SkeletonModifier3D" parent="Visual/Model/Body/Armature/Skeleton3D" node_paths=PackedStringArray("body", "motion", "ground", "weapon", "health")]
+script = ExtResource("16_rig")
+body = NodePath("../../../../../..")
+motion = NodePath("../../../..")
+ground = NodePath("../../../../..")
+weapon = NodePath("../../../../WeaponPivot")
+health = NodePath("../../../../../../HealthComponent")
+right_grip = 0.02
+two_handed = false
+left_foot_stance = Vector2(0.15, 0.16)
+right_foot_stance = Vector2(0.16, -0.17)
+stance_twist = 16.0
+stance_lean = 9.0
+long_stride = 2.4
+run_speed = 4.6
 
 [node name="WeaponPivot" type="Node3D" parent="Visual/Model"]
 unique_name_in_owner = true
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.34, 1.08, -0.3)
 
-[node name="Grip" type="MeshInstance3D" parent="Visual/Model/WeaponPivot"]
-mesh = SubResource("grip_mesh")
-
-[node name="Guard" type="MeshInstance3D" parent="Visual/Model/WeaponPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.13, 0)
-mesh = SubResource("guard_mesh")
-
-[node name="Blade" type="MeshInstance3D" parent="Visual/Model/WeaponPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, -0.01)
-mesh = SubResource("blade_mesh")
+[node name="Sword" parent="Visual/Model/WeaponPivot" instance=ExtResource("15_sword")]
 
 [node name="TrailBase" type="Marker3D" parent="Visual/Model/WeaponPivot"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0)
@@ -199,7 +149,7 @@ script = ExtResource("7_combat")
 hitbox = NodePath("../Visual/Hitbox")
 weapon_pivot = NodePath("../Visual/Model/WeaponPivot")
 weapon_trail = NodePath("../WeaponTrail")
-blade_mesh = NodePath("../Visual/Model/WeaponPivot/Blade")
+blade_mesh = NodePath("../Visual/Model/WeaponPivot/Sword/Blade")
 
 [node name="NavigationAgent3D" type="NavigationAgent3D" parent="."]
 unique_name_in_owner = true
@@ -211,3 +161,5 @@ path_max_distance = 1.5
 [node name="BTPlayer" type="BTPlayer" parent="."]
 unique_name_in_owner = true
 behavior_tree = ExtResource("13_tree")
+
+[editable path="Visual/Model/Body"]

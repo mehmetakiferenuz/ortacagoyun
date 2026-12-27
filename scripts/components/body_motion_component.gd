@@ -1,6 +1,6 @@
 class_name BodyMotionComponent
 extends Node3D
-## Procedural body motion for placeholder characters (until real animations come).
+## Procedural motion of the whole body (HumanoidRigComponent moves the limbs).
 ## Sits between Visual and the meshes and only moves the look, never collision:
 ##   - leans forward when speeding up, back when braking, forward while running
 ##   - banks into turns
@@ -40,6 +40,11 @@ extends Node3D
 @export var collapse_time: float = 0.6
 ## Half the body's thickness: how high the body axis lies once it is on the ground.
 @export var lying_height: float = 0.4
+## The weapon he holds: it drops flat beside the body (optional).
+@export var weapon: Node3D
+## Where its grip ends up: share of the way from feet to head, metres to the side.
+@export var dropped_weapon_spot: Vector2 = Vector2(0.95, 0.42)
+@export var dropped_weapon_height: float = 0.05
 
 @export_group("Dazed")
 ## Sideways sway while reeling (degrees), and how often per second.
@@ -66,6 +71,8 @@ var _flinch_axis: Vector3 = Vector3.RIGHT
 var _flinch_angle: float = 0.0
 var _collapse_elapsed: float = -1.0
 var _collapse_axis: Vector3 = Vector3.RIGHT
+var _weapon_held: Transform3D
+var _weapon_dropped: Transform3D
 
 
 func _ready() -> void:
@@ -74,6 +81,11 @@ func _ready() -> void:
 
 func is_rolling() -> bool:
 	return _roll_time >= 0.0
+
+
+## True during a full roll (head over heels), false during a hop backwards.
+func is_tumbling() -> bool:
+	return is_rolling() and _roll_full
 
 
 ## Tumbles the body once along `direction` (world, flat) over `duration` seconds.
@@ -103,14 +115,30 @@ func collapse(push: Vector3) -> void:
 	_collapse_axis = _tilt_axis(push)
 	_collapse_elapsed = 0.0
 	_roll_time = -1.0
+	if weapon != null:
+		_plan_weapon_drop()
 
 
 func is_collapsed() -> bool:
 	return _collapse_elapsed >= 0.0
 
 
+## Finds where the weapon comes to rest, seen from the parent (floor at y = 0).
+func _plan_weapon_drop() -> void:
+	_weapon_held = weapon.transform
+	var along: Vector3 = _collapse_axis.cross(Vector3.UP).normalized()  # feet to head
+	var side: Vector3 = along.cross(Vector3.UP)
+	if side.dot(transform * _weapon_held.origin) < 0.0:
+		side = -side
+	var blade: Vector3 = (side * 0.45 - along).normalized()  # past the feet, away from the legs
+	_weapon_dropped = Transform3D(Basis(Vector3.UP, blade, Vector3.UP.cross(blade)),
+			along * dropped_weapon_spot.x + side * dropped_weapon_spot.y + Vector3.UP * dropped_weapon_height)
+
+
 ## Clears every pose at once (respawn).
 func stand_up() -> void:
+	if weapon != null and is_collapsed():
+		weapon.position = _weapon_held.origin  # its turn is up to the combat code
 	_collapse_elapsed = -1.0
 	_daze_amount = 0.0
 	_flinch_time = -1.0
@@ -136,6 +164,9 @@ func _process_collapse(delta: float) -> void:
 	# Falls like a tree: slow to tip over, fast into the ground.
 	var angle: float = deg_to_rad(90.0) * t * t
 	transform = Transform3D(Basis(_collapse_axis, angle), Vector3(0.0, sin(angle) * lying_height, 0.0))
+	if weapon != null:
+		var held: Transform3D = transform * _weapon_held
+		weapon.transform = transform.affine_inverse() * held.interpolate_with(_weapon_dropped, t * t)
 
 
 func _get_flinch(delta: float) -> Basis:
