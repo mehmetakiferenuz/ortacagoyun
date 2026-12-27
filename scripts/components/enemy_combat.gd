@@ -32,7 +32,7 @@ enum State { IDLE, WINDUP, ACTIVE, RECOVERY, RECOIL, FLINCH, STAGGER, DEAD }
 ## Peak of the lunge curve relative to the attack's lunge_speed.
 @export var lunge_peak_scale: float = 1.5
 ## The blade glints this long before the blow falls: the cue to block or roll.
-@export var tell_time: float = 0.22
+@export var tell_time: float = 0.4
 @export var tell_color: Color = Color(1.0, 0.8, 0.5)
 @export var tell_energy: float = 2.5
 
@@ -273,7 +273,8 @@ func _update_tell() -> void:
 	var glow: float = 0.0
 	if state == State.WINDUP:
 		var left: float = current_attack.windup_time - _state_time
-		glow = clampf(1.0 - left / maxf(tell_time, 0.01), 0.0, 1.0)
+		var waiting: float = clampf(left / maxf(tell_time, 0.01), 0.0, 1.0)
+		glow = 1.0 - waiting * waiting  # flares up quickly, so it reads from the start
 	_blade_material.emission_energy_multiplier = glow * tell_energy
 
 

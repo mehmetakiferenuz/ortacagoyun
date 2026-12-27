@@ -286,6 +286,7 @@ func _build_hit(hurtbox: HurtboxComponent, point: Vector3, swing_dir: Vector3) -
 	hit.attacker = owner as Node3D
 	hit.attack = _attack
 	hit.damage = _attack.damage * _power
+	hit.poise_damage = _attack.poise_damage * _power
 	hit.power = _power
 	hit.contact_point = point
 	hit.has_contact = true

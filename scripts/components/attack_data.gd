@@ -20,8 +20,20 @@ extends Resource
 @export_group("Cost and damage")
 @export var stamina_cost: float = 15.0
 @export var damage: float = 20.0
+## How hard the blow shakes the target's balance, separate from damage. Enemies
+## stagger when their poise runs out; an armored swing shrugs off small values.
+@export var poise_damage: float = 15.0
 ## Horizontal push given to the target (m/s).
 @export var knockback_force: float = 3.0
+
+@export_group("Weight")
+## Blows with poise_damage up to this do not interrupt the swing once it is
+## under way (they still hurt). 0 = any blow stops it.
+@export var armor: float = 0.0
+## Portion of the windup that is still open to interruption, 0..1.
+@export_range(0.0, 1.0) var armor_start_ratio: float = 0.5
+## Seconds into recovery before a dodge roll may cut it short.
+@export var dodge_cancel_time: float = 0.12
 
 @export_group("Movement")
 ## Forward step speed (m/s) during the end of windup and the active phase.

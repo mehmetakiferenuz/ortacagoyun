@@ -88,7 +88,7 @@ func _run() -> void:
 	check("hit_stop_triggered", time_scale_at_hit < 0.5, "time_scale=%.2f" % time_scale_at_hit)
 	check("camera_shake", player.get_node("CameraShake").is_emitting())
 	check("sword_swung", player.get_node("%SwordPivot").rotation_degrees.distance_to(pose_before) > 30.0)
-	await frames(6)
+	await frames(10)  # past the hit-stop
 	# Pushed away from the hero, and a little along the direction of the cut.
 	var moved: Vector3 = dummy.global_position - Vector3(0, 0, -6)
 	moved.y = 0.0
@@ -139,11 +139,16 @@ func _run() -> void:
 	await press(&"attack_light")
 	await wait_state(S.RECOVERY)
 	await press(&"dodge")
-	await frames(1)
+	check("dodge_waits_for_the_swing", not player.is_dodging())
+	for i in 40:
+		if player.is_dodging():
+			break
+		await physics_frame
 	check("dodge_cancels_recovery", player.is_dodging() and combat.state == S.IDLE)
 	var hit := HitData.new()
 	hit.attacker = dummy
 	hit.damage = 30.0
+	hit.poise_damage = 30.0
 	check("dodge_iframes_ignore_hit", not player.get_node("%Hurtbox").receive_hit(hit))
 	await frames(40)
 
@@ -155,6 +160,7 @@ func _run() -> void:
 	hit = HitData.new()
 	hit.attacker = dummy
 	hit.damage = 30.0
+	hit.poise_damage = 30.0
 	hit.knockback = Vector3(0, 0, 3)
 	player.get_node("%Hurtbox").receive_hit(hit)
 	check("block_reduces_damage", is_equal_approx(player.health.current_health, 145.5), "hp=%.1f" % player.health.current_health)
@@ -179,6 +185,7 @@ func _run() -> void:
 	hit = HitData.new()
 	hit.attacker = behind
 	hit.damage = 30.0
+	hit.poise_damage = 30.0
 	player.get_node("%Hurtbox").receive_hit(hit)
 	check("block_fails_from_behind", is_equal_approx(player.health.current_health, 120.0) and combat.state == S.STAGGER, "hp=%.1f state=%d" % [player.health.current_health, combat.state])
 	Input.action_release(&"block")
@@ -191,6 +198,7 @@ func _run() -> void:
 	hit = HitData.new()
 	hit.attacker = dummy
 	hit.damage = 10.0
+	hit.poise_damage = 10.0
 	player.get_node("%Hurtbox").receive_hit(hit)
 	check("stagger_interrupts_attack", combat.state == S.STAGGER and not player.get_node("%Hitbox").is_active())
 

@@ -24,13 +24,19 @@ Godot 4.6+ ile yapılan karanlık ortaçağ açık dünya aksiyon RPG demosu. Ay
 ## Kılıç nasıl vurur
 Hasar, görünen kılıç ağzına bağlı: kılıç düşmana değdiği anda hasar verir, değmezse vermez. Kılıç değdiği yerde durur (içinden geçmez), kısa bir an saplanır, geri seker ve yukarı çekilerek toparlanır. Düşmanın yanında dururken kılıç onun içine girmesin diye hafifçe kalkar. Ayarlar: `Visual/Hitbox` (kılıç ağzının uzunluğu, kalınlığı) ve `PlayerCombat` > Blade contact.
 
+## Kılıcın ağırlığı
+- **Dayanma:** ağır vuruş ve kombonun üçüncü vuruşu, hazırlığın yarısından sonra küçük darbelerle kesilmez (hasarı yine alırsın). Haydutun tepeden ağır darbesi yine durdurur. Ayar: saldırı dosyalarında `Armor`, `Armor Start Ratio`.
+- **Denge hasarı:** düşmanı sersemletme gücü artık hasardan ayrı (`Poise Damage`). Doldurulan ağır vuruşta artar.
+- **Bedel:** vuruştan hemen sonra yuvarlanamazsın, hafifte 0,12 sn, ağırda 0,30 sn beklersin (`Dodge Cancel Time`). Erken basarsan oyun hatırlar ve ilk fırsatta yuvarlanır.
+- Neden böyle: [docs/dovus_analizi.md](docs/dovus_analizi.md).
+
 ## Haydut (ilk düşman)
 Kamp ateşinin başında bekler (başlangıç noktasının sağ ilerisinde). Seni görürse, çok yaklaşırsan ya da yakınında koşarsan fark eder, silahını kaldırıp üstüne gelir.
 
 - **Saldırıları:** yatay kesik, iki vuruşluk kombo, yavaş ama ağır tepeden darbe. Darbe inmeden hemen önce kılıcı parlar: blok ya da yuvarlanma anı.
 - **Blok** (sağ tık): silahı geri seker, yaklaşık bir saniye savunmasız kalır.
 - **Yuvarlanma** (Space): kılıcı içinden geçer, hasar almazsın. Vuruşa başladıktan sonra yana da kaçabilirsin.
-- **Denge:** hafif vuruş onu irkiltir ama başladığı saldırıyı durdurmaz. Üst üste üçüncü hafif vuruş ya da tek ağır vuruş sersemletir. Sersemledikten sonra bir kez geri sıçrar.
+- **Denge:** hafif vuruş onu irkiltir ama başladığı saldırıyı durdurmaz. Üst üste üçüncü hafif vuruş, basılı tutularak doldurulmuş tek ağır vuruş ya da ağır + hafif vuruş sersemletir. Sersemledikten sonra bir kez geri sıçrar.
 - Ölünce yere devrilir, bir süre sonra yerine geri gelir. Sen ölürsen "Öldün" yazar ve oyun 4 saniye sonra baştan başlar.
 
 Ayarlar: `scenes/enemies/bandit/bandit.tscn` (can, hız: en üstteki `Bandit` node'u ve `HealthComponent`; denge ve sersemleme: `EnemyCombat`; görüş: `PerceptionComponent`), saldırılar `scenes/enemies/bandit/attacks/*.tres`. Davranış ağacı `bandit_tree.tres`: çift tıklayınca LimboAI editöründe açılır. Yeniden doğma süresi `main.tscn` içindeki `Bandit` > `Respawn Delay` (0 = geri gelmez).
@@ -48,6 +54,7 @@ godot --headless --path . --script res://tests/combat_test.gd
 godot --headless --path . --script res://tests/feel_test.gd
 godot --headless --path . --script res://tests/blade_contact_test.gd
 godot --headless --path . --fixed-fps 60 --script res://tests/bandit_test.gd
+godot --headless --path . --fixed-fps 60 --script res://tests/weight_test.gd
 ```
 
 Kısa bir oyun videosu (PNG kareleri) kaydetmek için:

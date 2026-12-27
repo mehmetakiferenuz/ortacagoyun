@@ -11,6 +11,7 @@ recovery_time = 0.7
 combo_window_start = 0.32
 stamina_cost = 0.0
 damage = 18.0
+poise_damage = 18.0
 knockback_force = 3.0
 lunge_speed = 3.0
 lunge_start_ratio = 0.4

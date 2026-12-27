@@ -179,7 +179,7 @@ func _on_hit_received(hit: HitData) -> void:
 	if hit.attacker != null:
 		perception.alert(hit.attacker)
 	sighting_pending = false  # no time to be surprised
-	var is_staggered: bool = combat.take_poise_damage(hit.damage)
+	var is_staggered: bool = combat.take_poise_damage(hit.poise_damage)
 	needs_space = needs_space or is_staggered
 	body_motion.play_flinch(hit.knockback, stagger_degrees if is_staggered else flinch_degrees)
 

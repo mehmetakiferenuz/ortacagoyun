@@ -48,9 +48,14 @@ extends CharacterBody3D
 ## Dodge with no movement input: a short hop backwards instead of a roll.
 @export_range(0.0, 1.0) var backstep_distance_factor: float = 0.6
 
+## A dodge pressed while a swing still holds the hero is remembered this long.
+@export var dodge_buffer_time: float = 0.35
+
 @export_group("Getting hit")
 ## How far the body rocks away from an unblocked blow (degrees).
 @export var hit_flinch_degrees: float = 14.0
+## Smaller rock when a heavy swing carries him through the blow.
+@export var armored_flinch_degrees: float = 6.0
 
 @onready var health: HealthComponent = %HealthComponent
 @onready var stamina: StaminaComponent = %StaminaComponent
@@ -65,6 +70,7 @@ var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _dodge_time: float = -1.0  # time since roll start, -1 = not rolling
 var _dodge_direction: Vector3 = Vector3.ZERO
 var _dodge_speed_scale: float = 1.0
+var _dodge_buffer_left: float = 0.0
 var _recovery_left: float = 0.0
 var _winded_left: float = 0.0
 ## Sprint stays blocked after stamina runs out until the button is released.
@@ -79,6 +85,7 @@ func _ready() -> void:
 	stamina.exhausted.connect(_on_stamina_exhausted)
 	lock_on.target_changed.connect(_on_lock_on_target_changed)
 	combat.staggered.connect(_on_staggered)
+	combat.hit_shrugged_off.connect(_on_hit_shrugged_off)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -87,10 +94,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"lock_on"):
 		lock_on.toggle(camera.get_flat_forward())
 	elif event.is_action_pressed(&"dodge"):
-		_try_dodge()
+		_request_dodge()
 	elif event.is_action_pressed(&"attack_light"):
+		_dodge_buffer_left = 0.0  # the last button pressed wins
 		combat.request_attack(&"sprint" if is_sprinting() else &"light")
 	elif event.is_action_pressed(&"attack_heavy"):
+		_dodge_buffer_left = 0.0
 		combat.request_attack(&"heavy")
 
 
@@ -99,6 +108,13 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= _gravity * delta
 	if _winded_left > 0.0:
 		_winded_left -= delta
+	if _dodge_buffer_left > 0.0:
+		_dodge_buffer_left -= delta
+		if combat.is_stunned() or health.is_dead():
+			_dodge_buffer_left = 0.0
+		elif combat.can_dodge():
+			_dodge_buffer_left = 0.0
+			_try_dodge()
 
 	var alive: bool = not health.is_dead()
 	combat.set_block_held(alive and Input.is_action_pressed(&"block"))
@@ -218,6 +234,15 @@ func _process_attack_movement(delta: float) -> void:
 	_apply_horizontal(lunge, acceleration * 2.0, delta)
 
 
+## Rolls now, or as soon as the swing in progress lets go of the hero.
+func _request_dodge() -> void:
+	combat.clear_buffered_attack()
+	if combat.is_attacking() and not combat.can_dodge():
+		_dodge_buffer_left = dodge_buffer_time
+		return
+	_try_dodge()
+
+
 func _try_dodge() -> void:
 	if is_dodging() or is_recovering() or not is_on_floor() or not combat.can_dodge():
 		return
@@ -291,6 +316,10 @@ func _on_lock_on_target_changed(target: Node3D) -> void:
 
 func _on_staggered() -> void:
 	body_motion.play_flinch(knockback.velocity, hit_flinch_degrees)
+
+
+func _on_hit_shrugged_off(hit: HitData) -> void:
+	body_motion.play_flinch(hit.knockback, armored_flinch_degrees)
 
 
 func _on_died() -> void:

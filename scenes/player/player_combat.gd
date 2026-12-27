@@ -14,6 +14,8 @@ signal charge_released(power: float)
 signal hit_blocked(hit: HitData)
 signal guard_broken
 signal staggered
+## A blow landed but the swing was too heavy to be stopped by it.
+signal hit_shrugged_off(hit: HitData)
 
 enum State { IDLE, WINDUP, ACTIVE, RECOVERY, STAGGER, GUARD_BROKEN, CHARGING }
 
@@ -49,6 +51,8 @@ enum State { IDLE, WINDUP, ACTIVE, RECOVERY, STAGGER, GUARD_BROKEN, CHARGING }
 
 @export_group("Getting hit")
 @export var stagger_time: float = 0.4
+## Share of the knockback that still moves the hero when his swing holds.
+@export_range(0.0, 1.0) var armored_knockback_scale: float = 0.3
 
 @export_group("Sword poses (pivot rotation, degrees)")
 @export var rest_pose: Vector3 = Vector3(-50.0, -10.0, 0.0)
@@ -124,6 +128,12 @@ func request_attack(kind: StringName) -> void:
 	_buffer_left = input_buffer_time
 
 
+## Forgets a remembered attack press (the player decided to roll instead).
+func clear_buffered_attack() -> void:
+	_buffered_attack = &""
+	_buffer_left = 0.0
+
+
 func set_block_held(held: bool) -> void:
 	_block_held = held
 
@@ -169,9 +179,20 @@ func can_move() -> bool:
 	return state == State.IDLE
 
 
-## A roll may cancel recovery, but not windup, charging or the active swing.
+## A roll may cut recovery short, but only after the sword's weight has been
+## paid for; never windup, charging or the active swing.
 func can_dodge() -> bool:
-	return state == State.IDLE or state == State.RECOVERY
+	return state == State.IDLE \
+			or (state == State.RECOVERY and _state_time >= current_attack.dodge_cancel_time)
+
+
+## True while the swing is too far along for a small blow to stop it.
+func is_armored() -> bool:
+	if current_attack == null or current_attack.armor <= 0.0:
+		return false
+	if state == State.WINDUP:
+		return _state_time >= current_attack.windup_time * current_attack.armor_start_ratio
+	return state == State.CHARGING or state == State.ACTIVE
 
 
 ## The hero may still turn during windup and charging to aim the swing.
@@ -434,8 +455,15 @@ func _on_hurtbox_hit_received(hit: HitData) -> void:
 		guard_broken.emit()
 		return
 
-	knockback.apply(hit.knockback)  # before the damage: a killing blow decides which way he falls
+	var holds: bool = is_armored() and hit.poise_damage <= current_attack.armor \
+			and hit.damage < health.current_health
+	# Before the damage: a killing blow decides which way he falls.
+	knockback.apply(hit.knockback * (armored_knockback_scale if holds else 1.0))
 	health.take_damage(hit.damage)
+	if holds:
+		_shake(2.0)
+		hit_shrugged_off.emit(hit)
+		return
 	if not health.is_dead():
 		_interrupt(State.STAGGER)
 		_tween_pose(rest_pose + Vector3(25.0, 0.0, 0.0), 0.15, Tween.EASE_OUT)
