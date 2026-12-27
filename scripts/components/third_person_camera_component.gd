@@ -23,6 +23,16 @@ extends Node
 ## hide what the enemy is about to do.
 @export var lock_on_shoulder_degrees: float = -32.0
 
+@export_group("Close-up (finisher)")
+## Camera distance during a finisher, as a share of the normal distance.
+@export_range(0.3, 1.0) var close_up_distance: float = 0.72
+## Higher = moves in and out faster.
+@export var close_up_speed: float = 5.0
+
+## Set by the owner while the camera should move in on the action.
+var close_up: bool = false
+
+var _normal_distance: float = 0.0
 var _yaw: float = 0.0
 ## Part of _yaw that currently comes from the shoulder view (radians).
 var _shoulder: float = 0.0
@@ -40,6 +50,7 @@ func _ready() -> void:
 	if not pcam.is_node_ready():
 		await pcam.ready
 	_yaw = pcam.get_third_person_rotation().y
+	_normal_distance = pcam.get_spring_length()
 	_camera_ready = true
 	_apply()
 
@@ -60,6 +71,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_update_close_up(delta)
 	if _is_locked():
 		_track_target(delta)
 	else:
@@ -79,6 +91,15 @@ func get_yaw() -> float:
 ## Flat forward direction of the camera (for movement and target picking).
 func get_flat_forward() -> Vector3:
 	return Vector3(-sin(get_yaw()), 0.0, -cos(get_yaw()))
+
+
+func _update_close_up(delta: float) -> void:
+	if not _camera_ready:
+		return
+	var wanted: float = _normal_distance * (close_up_distance if close_up else 1.0)
+	var current: float = pcam.get_spring_length()
+	if not is_equal_approx(current, wanted):
+		pcam.set_spring_length(lerpf(current, wanted, 1.0 - exp(-close_up_speed * delta)))
 
 
 func _track_target(delta: float) -> void:

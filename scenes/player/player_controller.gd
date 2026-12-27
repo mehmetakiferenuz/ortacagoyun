@@ -24,6 +24,8 @@ extends CharacterBody3D
 @export var sprint_turn_speed: float = 4.0
 ## Turn speed while winding up an attack (small, so swings can be aimed a bit).
 @export var attack_turn_speed: float = 4.0
+## Turn speed towards the enemy while winding up a finisher.
+@export var finisher_turn_speed: float = 14.0
 ## Speed multiplier when asked to move straight away from where the body faces.
 ## The hero turns first and only then picks up speed.
 @export_range(0.0, 1.0) var reverse_speed_factor: float = 0.3
@@ -119,6 +121,7 @@ func _physics_process(delta: float) -> void:
 	var alive: bool = not health.is_dead()
 	combat.set_block_held(alive and Input.is_action_pressed(&"block"))
 	combat.set_heavy_held(alive and Input.is_action_pressed(&"attack_heavy"))
+	camera.close_up = combat.is_finishing()
 	combat.set_external_lock(is_dodging() or is_recovering() or not alive)
 
 	_sprinting = false
@@ -224,7 +227,10 @@ func _process_locomotion(delta: float) -> void:
 
 func _process_attack_movement(delta: float) -> void:
 	# The body commits to the swing: only the lunge moves it forward.
-	if combat.can_turn_while_attacking():
+	if combat.is_finishing() and is_instance_valid(combat.finisher_target):
+		if combat.can_turn_while_attacking():
+			_face(combat.finisher_target.global_position - global_position, finisher_turn_speed, delta)
+	elif combat.can_turn_while_attacking():
 		var aim: Vector3 = get_move_direction()
 		if lock_on.is_locked():
 			aim = lock_on.current_target.global_position - global_position

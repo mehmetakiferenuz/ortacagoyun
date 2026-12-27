@@ -29,6 +29,8 @@ enum State { IDLE, WINDUP, ACTIVE, RECOVERY, STAGGER, GUARD_BROKEN, CHARGING }
 @export var sprint_attack: AttackData
 ## Quick answer: the light button shortly after a timed block.
 @export var counter_attack: AttackData
+## Great blow against a reeling enemy: the heavy button while one is in reach.
+@export var finisher_attack: AttackData
 ## How long a button press is remembered while busy (seconds).
 @export var input_buffer_time: float = 0.35
 ## Peak of the lunge curve relative to the attack's lunge_speed. The step
@@ -69,6 +71,15 @@ enum State { IDLE, WINDUP, ACTIVE, RECOVERY, STAGGER, GUARD_BROKEN, CHARGING }
 @export var counter_glint_color: Color = Color(1.0, 0.85, 0.55)
 @export var counter_glint_energy: float = 1.6
 
+@export_group("Finisher")
+## The hero moves to this distance from the enemy before the blow falls.
+@export var finisher_distance: float = 1.55
+## Fastest he may stride in, and step back when he stands too close (m/s).
+@export var finisher_stride_speed: float = 6.5
+@export var finisher_back_step_speed: float = 2.5
+## Portion of the windup in which he gets into place, 0..1.
+@export_range(0.1, 1.0) var finisher_stride_ratio: float = 0.85
+
 @export_group("Getting hit")
 @export var stagger_time: float = 0.4
 ## Share of the knockback that still moves the hero when his swing holds.
@@ -100,6 +111,7 @@ enum State { IDLE, WINDUP, ACTIVE, RECOVERY, STAGGER, GUARD_BROKEN, CHARGING }
 @export var health: HealthComponent
 @export var stamina: StaminaComponent
 @export var knockback: KnockbackComponent
+@export var finisher: FinisherComponent
 @export var hitbox: HitboxComponent
 @export var hurtbox: HurtboxComponent
 ## The node the hero faces with (-Z forward); used for block direction.
@@ -113,6 +125,8 @@ enum State { IDLE, WINDUP, ACTIVE, RECOVERY, STAGGER, GUARD_BROKEN, CHARGING }
 
 var state: State = State.IDLE
 var current_attack: AttackData = null
+## The reeling enemy the current finisher is meant for.
+var finisher_target: Enemy = null
 ## 1 = normal swing, up to the attack's charge_power_multiplier when charged.
 var current_power: float = 1.0
 
@@ -192,6 +206,11 @@ func is_charging() -> bool:
 	return state == State.CHARGING
 
 
+## True from the first step of a finisher until the sword is pulled free.
+func is_finishing() -> bool:
+	return is_attacking() and current_attack.is_finisher
+
+
 ## 0..1 while charging.
 func get_charge_ratio() -> float:
 	if state != State.CHARGING or current_attack == null:
@@ -250,6 +269,8 @@ func can_turn_while_attacking() -> bool:
 func get_lunge_speed() -> float:
 	if current_attack == null:
 		return 0.0
+	if is_finishing() and is_instance_valid(finisher_target):
+		return _get_finisher_stride()
 	var lunge_windup: float = current_attack.windup_time * current_attack.lunge_start_ratio
 	var window: float = lunge_windup + current_attack.active_time
 	if window <= 0.0:
@@ -263,6 +284,15 @@ func get_lunge_speed() -> float:
 		return 0.0
 	var t: float = clampf(elapsed / window, 0.0, 1.0)
 	return current_attack.lunge_speed * lunge_peak_scale * sin(t * PI)
+
+
+## Steps in (or back) so that the great blow lands with the middle of the blade.
+func _get_finisher_stride() -> float:
+	if state != State.WINDUP:
+		return 0.0
+	var time_left: float = maxf(current_attack.windup_time * finisher_stride_ratio - _state_time, 0.05)
+	var gap: float = finisher_target.distance_to(facing.global_position) - finisher_distance
+	return clampf(gap / time_left, -finisher_back_step_speed, finisher_stride_speed)
 
 
 ## The hero was killed: the sword drops to his side.
@@ -355,7 +385,14 @@ func _try_start_buffered(chaining: bool) -> bool:
 	var next_index: int = -1
 	if can_counter() and not chaining and _buffered_attack != &"heavy":
 		_buffered_attack = &"counter"
+	var reeling: Enemy = null
+	if _buffered_attack == &"heavy" and finisher != null and finisher_attack != null:
+		reeling = finisher.find_target()
+		if reeling != null:
+			_buffered_attack = &"finisher"
 	match _buffered_attack:
+		&"finisher":
+			attack = finisher_attack
 		&"counter":
 			attack = counter_attack
 			next_index = 1  # a following light attack goes on with the combo finisher
@@ -385,6 +422,9 @@ func _try_start_buffered(chaining: bool) -> bool:
 	_combo_index = next_index
 	_counter_left = 0.0
 	_start_attack(attack)
+	if reeling != null:
+		finisher_target = reeling
+		reeling.combat.hold_for_finisher(attack.windup_time + attack.active_time + 0.1)
 	return true
 
 
@@ -394,6 +434,7 @@ func _start_attack(attack: AttackData) -> void:
 	_end_swing()
 	current_attack = attack
 	current_power = 1.0
+	finisher_target = null
 	_set_state(State.WINDUP)
 	# Slow, heavy lift: fast at first, easing into the top of the windup.
 	if pull_free:

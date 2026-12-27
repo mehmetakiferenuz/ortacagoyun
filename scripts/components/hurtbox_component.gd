@@ -12,6 +12,8 @@ signal hit_received(hit: HitData)
 @export var impact_effect: PackedScene
 ## Height of the impact point above this node (when the hit has no exact contact point).
 @export var impact_height: float = 1.1
+## How much bigger the effect is when a finisher lands.
+@export var finisher_effect_scale: float = 1.7
 ## Solid targets stop a blade where it touches them instead of letting it pass through.
 @export var stops_blade: bool = true
 
@@ -46,6 +48,8 @@ func _spawn_impact(hit: HitData) -> void:
 	# Debris flies back toward the attacker's side and along the push.
 	if toward_attacker != Vector3.ZERO:
 		effect.look_at(effect.global_position + toward_attacker, Vector3.UP)
+	if hit.attack != null and hit.attack.is_finisher:
+		effect.scale = Vector3.ONE * finisher_effect_scale
 
 
 ## World centre of the first collision shape (falls back to this node).

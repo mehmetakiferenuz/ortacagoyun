@@ -6,6 +6,7 @@ extends Node3D
 ##   - banks into turns
 ##   - bobs up and down with each step
 ##   - tumbles through a full forward roll when dodging
+##   - sways on his feet while dazed
 ##   - rocks away from a blow (flinch) and topples over when killed (collapse)
 
 @export var body: CharacterBody3D
@@ -40,6 +41,16 @@ extends Node3D
 ## Half the body's thickness: how high the body axis lies once it is on the ground.
 @export var lying_height: float = 0.4
 
+@export_group("Dazed")
+## Sideways sway while reeling (degrees), and how often per second.
+@export var daze_sway_degrees: float = 4.0
+@export var daze_sways_per_second: float = 0.9
+
+## Set by the owner while the character reels, open to a finisher.
+var dazed: bool = false
+
+var _daze_amount: float = 0.0
+var _daze_phase: float = 0.0
 var _pitch: float = 0.0
 var _bank: float = 0.0
 var _bob_phase: float = 0.0
@@ -101,6 +112,7 @@ func is_collapsed() -> bool:
 ## Clears every pose at once (respawn).
 func stand_up() -> void:
 	_collapse_elapsed = -1.0
+	_daze_amount = 0.0
 	_flinch_time = -1.0
 	_roll_time = -1.0
 	_pitch = 0.0
@@ -140,6 +152,15 @@ func _get_flinch(delta: float) -> Basis:
 			return Basis.IDENTITY
 		amount = 1.0 - smoothstep(0.0, 1.0, back)
 	return Basis(_flinch_axis, _flinch_angle * amount)
+
+
+func _get_daze(delta: float) -> Basis:
+	_daze_amount = move_toward(_daze_amount, 1.0 if dazed else 0.0, delta * 5.0)
+	if _daze_amount <= 0.0:
+		_daze_phase = 0.0
+		return Basis.IDENTITY
+	_daze_phase += delta * daze_sways_per_second * TAU
+	return Basis(Vector3.BACK, deg_to_rad(daze_sway_degrees) * sin(_daze_phase) * _daze_amount)
 
 
 func _physics_process(delta: float) -> void:
@@ -202,7 +223,7 @@ func _physics_process(delta: float) -> void:
 			_roll_time = -1.0
 
 	# Tilted from the feet, on top of everything else.
-	transform = Transform3D(_get_flinch(delta), Vector3.ZERO) * result
+	transform = Transform3D(_get_flinch(delta) * _get_daze(delta), Vector3.ZERO) * result
 
 
 ## Current lean in degrees (pitch, bank) for tests and debugging.

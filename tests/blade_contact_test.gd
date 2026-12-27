@@ -125,7 +125,7 @@ func _run() -> void:
 	hitbox = player.get_node("%Hitbox")
 	dummy = main.get_node("Dummies/TrainingDummy")
 	var attacks: Array = [combat.light_combo[0], combat.light_combo[1], combat.light_combo[2],
-			combat.heavy_attack, combat.sprint_attack, combat.counter_attack]
+			combat.heavy_attack, combat.sprint_attack, combat.counter_attack, combat.finisher_attack]
 
 	# --- In reach: hit, at the surface, never inside ---------------------------
 	for attack in attacks:

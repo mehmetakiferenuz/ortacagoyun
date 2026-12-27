@@ -19,6 +19,7 @@ Godot 4.6+ ile yapılan karanlık ortaçağ açık dünya aksiyon RPG demosu. Ay
 | Ağır saldırı (basılı tut = güçlendir) | F | RT |
 | Blok (basılı tut) | Sağ tık | LB |
 | Karşı vuruş | Darbeden hemen önce Sağ tık, sonra Sol tık | LB, sonra RB |
+| Bitirici vuruş | Düşman sersemleyince F | RT |
 | Hedef kilitle | Orta tık / Tab | R3 |
 | Fareyi serbest bırak | Esc | Start |
 
@@ -37,6 +38,12 @@ Hasar, görünen kılıç ağzına bağlı: kılıç düşmana değdiği anda ha
 - **Basılı tutulan blok:** korur ama stamina yer, haydut 0,35 saniyede toparlanır.
 - **Art arda basmak:** yarım saniye içinde tekrar basarsan süre her seferinde yarıya iner, en az 0,07 saniye kalır.
 - Ayarlar: `PlayerCombat` > Timed block, `scenes/player/attacks/counter.tres`, haydutta `EnemyCombat` > `Recoil Time`, `Parried Recoil Time`.
+
+## Bitirici vuruş
+- Haydut sersemleyince 1,6 saniye sallanır ve başının üstünde **F: Bitir** yazar. Sersemleten vuruş onu uzağa fırlatmaz, birkaç adım geriletir. Yakınındaysan (3,6 m) ve ona dönüksen F'ye bas.
+- Kahraman doğru mesafeye kendisi yürür, kamera yaklaşır ve kılıç tepeden iner: 90 hasar, stamina harcamaz. Vuruş inene kadar haydut toparlanamaz, küçük ya da ağır darbeler kahramanı durdurmaz (hasarı yine alır).
+- Her sersemlemede bir bitirici yapılabilir. Yaşarsa 0,6 saniyede toparlanıp geri sıçrar.
+- Ayarlar: `scenes/player/attacks/finisher.tres`, `PlayerCombat` > Finisher, `FinisherComponent` (mesafe, açı), haydutta `EnemyCombat` > `Stagger Time`.
 
 ## Haydut (ilk düşman)
 Kamp ateşinin başında bekler (başlangıç noktasının sağ ilerisinde). Seni görürse, çok yaklaşırsan ya da yakınında koşarsan fark eder, silahını kaldırıp üstüne gelir.
@@ -64,6 +71,7 @@ godot --headless --path . --script res://tests/blade_contact_test.gd
 godot --headless --path . --fixed-fps 60 --script res://tests/bandit_test.gd
 godot --headless --path . --fixed-fps 60 --script res://tests/weight_test.gd
 godot --headless --path . --fixed-fps 60 --script res://tests/parry_test.gd
+godot --headless --path . --fixed-fps 60 --script res://tests/finisher_test.gd
 ```
 
 Kısa bir oyun videosu (PNG kareleri) kaydetmek için:

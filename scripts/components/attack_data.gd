@@ -10,6 +10,10 @@ extends Resource
 
 @export var id: StringName = &"attack"
 
+## The great blow against a reeling enemy: the hero steps to the right distance by
+## himself, and the enemy cannot recover before it lands.
+@export var is_finisher: bool = false
+
 @export_group("Timing (seconds)")
 @export var windup_time: float = 0.3
 @export var active_time: float = 0.12

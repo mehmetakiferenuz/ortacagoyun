@@ -24,6 +24,9 @@ extends CharacterBody3D
 @export_group("Getting hit")
 @export var flinch_degrees: float = 12.0
 @export var stagger_degrees: float = 24.0
+## Share of the push left when a blow breaks his balance: he reels on the spot
+## instead of flying off, so the hero can reach him for a finisher.
+@export_range(0.0, 1.0) var stagger_knockback_scale: float = 0.45
 @export var flash_color: Color = Color(0.9, 0.35, 0.2)
 @export var flash_time: float = 0.12
 
@@ -72,6 +75,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
+	body_motion.dazed = combat.is_dazed()
 
 	var wanted: Vector3 = Vector3.ZERO
 	if combat.is_attacking():
@@ -180,6 +184,11 @@ func _on_hit_received(hit: HitData) -> void:
 		perception.alert(hit.attacker)
 	sighting_pending = false  # no time to be surprised
 	var is_staggered: bool = combat.take_poise_damage(hit.poise_damage)
+	if hit.attack != null and hit.attack.is_finisher:
+		combat.survive_finisher()
+		is_staggered = true
+	elif is_staggered:
+		knockback.velocity *= stagger_knockback_scale
 	needs_space = needs_space or is_staggered
 	body_motion.play_flinch(hit.knockback, stagger_degrees if is_staggered else flinch_degrees)
 

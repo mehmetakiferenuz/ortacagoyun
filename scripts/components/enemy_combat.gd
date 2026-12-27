@@ -22,7 +22,10 @@ enum State { IDLE, WINDUP, ACTIVE, RECOVERY, RECOIL, FLINCH, STAGGER, DEAD }
 ## Seconds without a hit before poise is full again.
 @export var poise_reset_time: float = 3.0
 @export var flinch_time: float = 0.28
-@export var stagger_time: float = 0.95
+## Long enough to step in and answer with a finisher.
+@export var stagger_time: float = 1.6
+## What is left of the stagger when he survives a finisher.
+@export var finished_stagger_time: float = 0.6
 
 @export_group("Attacking")
 ## Seconds the weapon is thrown back after hitting a guard that was simply held.
@@ -75,6 +78,11 @@ var poise: float = 0.0
 
 var _state_time: float = 0.0
 var _queue: Array[AttackData] = []
+## When the current stagger ends, counted from its start.
+var _stagger_end: float = 0.0
+## A finisher is on its way: he stays put until it lands.
+var _finisher_coming: bool = false
+var _was_finished: bool = false
 var _since_hit: float = 0.0
 var _on_guard: bool = false
 var _last_hit_blocked: bool = false
@@ -128,6 +136,9 @@ func take_poise_damage(amount: float) -> bool:
 	poise -= amount
 	if poise <= 0.0:
 		poise = max_poise
+		_stagger_end = stagger_time
+		_finisher_coming = false
+		_was_finished = false
 		_interrupt(State.STAGGER)
 		_slerp_pose(stagger_pose, 0.2)
 		staggered.emit()
@@ -137,6 +148,32 @@ func take_poise_damage(amount: float) -> bool:
 		_interrupt(State.FLINCH)
 		_slerp_pose(_idle_pose(), 0.2)
 	return false
+
+
+## Reeling and open to a finisher (one per stagger).
+func can_be_finished() -> bool:
+	return state == State.STAGGER and not _finisher_coming and not _was_finished
+
+
+## Reeling with nobody on him yet: he sways on his feet.
+func is_dazed() -> bool:
+	return can_be_finished()
+
+
+## The hero has started a finisher: keep reeling for at least `seconds` more.
+func hold_for_finisher(seconds: float) -> void:
+	if state != State.STAGGER:
+		return
+	_finisher_coming = true
+	_stagger_end = maxf(_stagger_end, _state_time + seconds)
+
+
+## A finisher landed and he lived through it.
+func survive_finisher() -> void:
+	_finisher_coming = false
+	_was_finished = true
+	if state == State.STAGGER:
+		_stagger_end = _state_time + finished_stagger_time
 
 
 func die() -> void:
@@ -219,7 +256,7 @@ func _physics_process(delta: float) -> void:
 			if _state_time >= flinch_time:
 				_back_to_idle(0.0)
 		State.STAGGER:
-			if _state_time >= stagger_time:
+			if _state_time >= _stagger_end:
 				_back_to_idle(0.3)
 
 

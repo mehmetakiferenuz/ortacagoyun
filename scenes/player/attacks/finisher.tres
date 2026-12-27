@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="AttackData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/components/attack_data.gd" id="1_attack"]
+
+[resource]
+script = ExtResource("1_attack")
+id = &"finisher"
+is_finisher = true
+windup_time = 0.6
+active_time = 0.14
+recovery_time = 0.85
+combo_window_start = 0.45
+stamina_cost = 0.0
+damage = 90.0
+poise_damage = 60.0
+knockback_force = 4.0
+armor = 100.0
+armor_start_ratio = 0.0
+dodge_cancel_time = 0.4
+lunge_speed = 2.5
+lunge_start_ratio = 0.3
+hitbox_size = Vector3(1.6, 2.2, 2.6)
+hitbox_offset = Vector3(0, 1.0, -1.5)
+hit_stop_time = 0.3
+camera_shake = 6.0
+windup_pose = Vector3(80, 0, 10)
+strike_pose = Vector3(-135, 0, 10)
