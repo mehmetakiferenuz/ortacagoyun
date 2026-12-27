@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scenes/ui/hud.gd" id="1_hud"]
 
@@ -10,6 +10,9 @@ bg_color = Color(0.55, 0.08, 0.06, 1)
 
 [sub_resource type="StyleBoxFlat" id="stamina_fill"]
 bg_color = Color(0.3, 0.5, 0.2, 1)
+
+[sub_resource type="StyleBoxFlat" id="mana_fill"]
+bg_color = Color(0.17, 0.33, 0.62, 1)
 
 [sub_resource type="StyleBoxFlat" id="help_bg"]
 bg_color = Color(0.05, 0.045, 0.04, 0.55)
@@ -37,7 +40,7 @@ layout_mode = 0
 offset_left = 40.0
 offset_top = 40.0
 offset_right = 440.0
-offset_bottom = 90.0
+offset_bottom = 132.0
 mouse_filter = 2
 
 [node name="HealthBar" type="ProgressBar" parent="Bars"]
@@ -60,6 +63,25 @@ theme_override_styles/background = SubResource("bg")
 theme_override_styles/fill = SubResource("stamina_fill")
 value = 100.0
 show_percentage = false
+
+[node name="ManaBar" type="ProgressBar" parent="Bars"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(260, 12)
+layout_mode = 2
+size_flags_horizontal = 0
+mouse_filter = 2
+theme_override_styles/background = SubResource("bg")
+theme_override_styles/fill = SubResource("mana_fill")
+value = 100.0
+show_percentage = false
+
+[node name="ManaWarning" type="Label" parent="Bars"]
+unique_name_in_owner = true
+modulate = Color(1, 1, 1, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.76, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "Mana yetmiyor"
 
 [node name="LockOnLabel" type="Label" parent="."]
 unique_name_in_owner = true
@@ -86,7 +108,7 @@ anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 40.0
-offset_top = -256.0
+offset_top = -278.0
 offset_right = 470.0
 offset_bottom = -30.0
 grow_vertical = 0
@@ -100,6 +122,7 @@ Shift + yön + Sol tık: koşarken saldırı
 Sağ tık (basılı tut): blok, saldırı değil
 Darbeden hemen önce Sağ tık, sonra Sol tık: karşı vuruş
 Haydut sersemleyince F: bitirici vuruş
+Q: ateş dalgası (mana harcar)
 Space: yuvarlan (yönsüz: geri sıçra)
 Shift: koş   ·   Orta tık / Tab: hedef kilitle"
 

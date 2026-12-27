@@ -1,0 +1,55 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/components/one_shot_effect.gd" id="1_effect"]
+
+[sub_resource type="StandardMaterial3D" id="flame_mat"]
+transparency = 1
+shading_mode = 0
+vertex_color_use_as_albedo = true
+billboard_mode = 3
+billboard_keep_scale = true
+
+[sub_resource type="SphereMesh" id="flame_mesh"]
+material = SubResource("flame_mat")
+radius = 0.12
+height = 0.3
+radial_segments = 8
+rings = 4
+
+[sub_resource type="Gradient" id="flame_ramp"]
+offsets = PackedFloat32Array(0, 0.35, 1)
+colors = PackedColorArray(1, 0.72, 0.28, 0.85, 0.92, 0.3, 0.05, 0.6, 0.2, 0.05, 0.02, 0)
+
+[sub_resource type="Curve" id="flame_scale"]
+_data = [Vector2(0, 0.7), 0.0, 0.0, 0, 0, Vector2(0.25, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[node name="FireHit" type="Node3D"]
+script = ExtResource("1_effect")
+lifetime = 1.0
+flash_time = 0.35
+
+[node name="Flames" type="CPUParticles3D" parent="."]
+emitting = false
+amount = 26
+lifetime = 0.6
+one_shot = true
+explosiveness = 0.75
+randomness = 0.5
+mesh = SubResource("flame_mesh")
+emission_shape = 1
+emission_sphere_radius = 0.35
+direction = Vector3(0, 1, 0)
+spread = 35.0
+gravity = Vector3(0, 2, 0)
+initial_velocity_min = 0.8
+initial_velocity_max = 2.4
+scale_amount_min = 0.8
+scale_amount_max = 1.5
+scale_amount_curve = SubResource("flame_scale")
+color_ramp = SubResource("flame_ramp")
+
+[node name="Flash" type="OmniLight3D" parent="."]
+light_color = Color(1, 0.55, 0.22, 1)
+light_energy = 2.0
+omni_range = 3.0

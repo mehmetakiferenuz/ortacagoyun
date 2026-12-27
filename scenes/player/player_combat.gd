@@ -2,6 +2,7 @@ class_name PlayerCombat
 extends Node
 ## Sword combat for the player: light combo, chargeable heavy attack, running
 ## attack, blocking, and reactions to incoming hits (stagger, guard break).
+## Spells take their turn here too, but SpellCasterComponent does the casting.
 ##
 ## PlayerController feeds it input (request_attack, set_block_held,
 ## set_heavy_held) and reads back whether it may move, how fast it lunges and
@@ -19,7 +20,7 @@ signal staggered
 ## A blow landed but the swing was too heavy to be stopped by it.
 signal hit_shrugged_off(hit: HitData)
 
-enum State { IDLE, WINDUP, ACTIVE, RECOVERY, STAGGER, GUARD_BROKEN, CHARGING }
+enum State { IDLE, WINDUP, ACTIVE, RECOVERY, STAGGER, GUARD_BROKEN, CHARGING, CASTING }
 
 @export_group("Attacks")
 ## Light attacks in combo order; the chain loops after the last one.
@@ -33,6 +34,8 @@ enum State { IDLE, WINDUP, ACTIVE, RECOVERY, STAGGER, GUARD_BROKEN, CHARGING }
 @export var finisher_attack: AttackData
 ## How long a button press is remembered while busy (seconds).
 @export var input_buffer_time: float = 0.35
+## The same for a spell, which has to wait until the swing is completely over.
+@export var spell_buffer_time: float = 0.6
 ## Peak of the lunge curve relative to the attack's lunge_speed. The step
 ## eases in and out (sine), so ~1.5 keeps the same distance as a flat step.
 @export var lunge_peak_scale: float = 1.5
@@ -122,6 +125,8 @@ enum State { IDLE, WINDUP, ACTIVE, RECOVERY, STAGGER, GUARD_BROKEN, CHARGING }
 @export var stamina: StaminaComponent
 @export var knockback: KnockbackComponent
 @export var finisher: FinisherComponent
+## Magic (optional).
+@export var spells: SpellCasterComponent
 @export var hitbox: HitboxComponent
 @export var hurtbox: HurtboxComponent
 ## The node the hero faces with (-Z forward); used for block direction.
@@ -176,6 +181,9 @@ func _ready() -> void:
 	hitbox.hit_landed.connect(_on_hitbox_hit_landed)
 	hitbox.blade_stopped.connect(_on_blade_stopped)
 	hurtbox.hit_received.connect(_on_hurtbox_hit_received)
+	if spells != null:
+		spells.cast_released.connect(_on_spell_released)
+		spells.cast_finished.connect(_on_spell_finished)
 	sword_pivot.rotation_degrees = rest_pose
 	if sword_mesh != null:
 		_sword_material = (sword_mesh.get_active_material(0) as StandardMaterial3D).duplicate()
@@ -187,10 +195,10 @@ func _ready() -> void:
 
 # --- Input from the controller ---------------------------------------------
 
-## kind: &"light", &"heavy" or &"sprint". Remembered for a short time if busy.
+## kind: &"light", &"heavy", &"sprint" or &"spell". Remembered for a short time if busy.
 func request_attack(kind: StringName) -> void:
 	_buffered_attack = kind
-	_buffer_left = input_buffer_time
+	_buffer_left = spell_buffer_time if kind == &"spell" else input_buffer_time
 
 
 ## Forgets a remembered attack press (the player decided to roll instead).
@@ -224,6 +232,11 @@ func set_external_lock(locked: bool) -> void:
 func is_attacking() -> bool:
 	return state == State.WINDUP or state == State.CHARGING \
 			or state == State.ACTIVE or state == State.RECOVERY
+
+
+## True from the first gesture of a spell until the hero has recovered from it.
+func is_casting() -> bool:
+	return state == State.CASTING
 
 
 func is_charging() -> bool:
@@ -270,6 +283,8 @@ func can_move() -> bool:
 ## A roll may cut recovery short, but only after the sword's weight has been
 ## paid for; never windup, charging or the active swing.
 func can_dodge() -> bool:
+	if state == State.CASTING:
+		return spells.can_dodge()
 	return state == State.IDLE \
 			or (state == State.RECOVERY and _state_time >= current_attack.dodge_cancel_time)
 
@@ -286,6 +301,11 @@ func is_armored() -> bool:
 ## The hero may still turn during windup and charging to aim the swing.
 func can_turn_while_attacking() -> bool:
 	return state == State.WINDUP or state == State.CHARGING
+
+
+## A spell can be aimed until it leaves the hand.
+func can_turn_while_casting() -> bool:
+	return state == State.CASTING and spells.is_gathering()
 
 
 ## Forward step speed this frame while attacking (m/s). The step swells and
@@ -325,10 +345,11 @@ func die() -> void:
 	_tween_pose(dead_pose, 0.5, Tween.EASE_IN)
 
 
-## Cancels an attack in recovery (used when the hero rolls out of it).
+## Cancels an attack or a spell in recovery (used when the hero rolls out of it).
 func cancel_attack() -> void:
-	if not is_attacking():
+	if not is_attacking() and not is_casting():
 		return
+	_stop_casting()
 	_end_swing()
 	current_attack = null
 	_combo_index = -1
@@ -432,6 +453,9 @@ func _process_charging() -> void:
 
 
 func _try_start_buffered(chaining: bool) -> bool:
+	if _buffered_attack == &"spell":
+		# The sword has to come to rest first: the hand must be free.
+		return not chaining and _try_start_spell()
 	var attack: AttackData = null
 	var next_index: int = -1
 	if can_counter() and not chaining and _buffered_attack != &"heavy":
@@ -477,6 +501,38 @@ func _try_start_buffered(chaining: bool) -> bool:
 		finisher_target = reeling
 		reeling.combat.hold_for_finisher(attack.windup_time + attack.active_time + 0.1)
 	return true
+
+
+func _try_start_spell() -> bool:
+	_buffered_attack = &""
+	_buffer_left = 0.0
+	if spells == null or not spells.try_begin():
+		return false
+	_counter_left = 0.0
+	_set_state(State.CASTING)
+	# The sword goes aside in one hand, by the shortest way.
+	_append_slerp(_new_pose_tween(), sword_pivot.quaternion, _quat_of(spells.spell.sword_pose),
+			spells.spell.cast_time * 0.6, Tween.EASE_OUT)
+	return true
+
+
+func _on_spell_released(spell: SpellData) -> void:
+	_shake(spell.camera_shake)
+	Events.spell_cast.emit(spell.id)
+	var rest: Vector3 = _clear_rest_pose()
+	var tween: Tween = _new_pose_tween()
+	_append_slerp(tween, sword_pivot.quaternion, _quat_of(rest), spell.recovery_time, Tween.EASE_IN_OUT)
+	tween.tween_callback(func() -> void: sword_pivot.rotation_degrees = rest)
+
+
+func _on_spell_finished() -> void:
+	if state == State.CASTING:
+		_set_state(State.IDLE)
+
+
+func _stop_casting() -> void:
+	if spells != null:
+		spells.interrupt()
 
 
 func _start_attack(attack: AttackData) -> void:
@@ -713,6 +769,7 @@ func _on_hurtbox_hit_received(hit: HitData) -> void:
 
 
 func _interrupt(new_state: State) -> void:
+	_stop_casting()
 	_end_swing()
 	current_attack = null
 	_combo_index = -1

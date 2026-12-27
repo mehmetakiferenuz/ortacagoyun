@@ -35,9 +35,10 @@ func receive_hit(hit: HitData) -> bool:
 
 
 func _spawn_impact(hit: HitData) -> void:
-	if impact_effect == null:
+	var scene: PackedScene = hit.impact_effect if hit.impact_effect != null else impact_effect
+	if scene == null:
 		return
-	var effect: Node3D = impact_effect.instantiate() as Node3D
+	var effect: Node3D = scene.instantiate() as Node3D
 	var world: Node = get_tree().current_scene if get_tree().current_scene != null else get_tree().root
 	world.add_child(effect)
 	var toward_attacker: Vector3 = hit.get_direction_to_attacker(global_position)

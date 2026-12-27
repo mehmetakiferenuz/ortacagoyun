@@ -1,4 +1,4 @@
-[gd_scene load_steps=41 format=3]
+[gd_scene load_steps=45 format=3]
 
 [ext_resource type="Script" path="res://scenes/player/player_controller.gd" id="1_ctrl"]
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="2_health"]
@@ -25,6 +25,10 @@
 [ext_resource type="Script" path="res://scripts/components/finisher_component.gd" id="23_finisher"]
 [ext_resource type="Resource" path="res://scenes/player/attacks/finisher.tres" id="24_finisher"]
 [ext_resource type="Script" path="res://scripts/components/attack_turns_component.gd" id="25_turns"]
+[ext_resource type="Script" path="res://scripts/components/mana_component.gd" id="26_mana"]
+[ext_resource type="Script" path="res://scripts/components/spell_caster_component.gd" id="27_spells"]
+[ext_resource type="Resource" path="res://scenes/player/spells/fire_wave.tres" id="28_firewave"]
+[ext_resource type="PackedScene" path="res://assets/vfx/hand_fire.tscn" id="29_handfire"]
 
 [sub_resource type="CapsuleShape3D" id="body_shape"]
 radius = 0.45
@@ -135,6 +139,25 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0)
 [node name="TrailTip" type="Marker3D" parent="Visual/Model/SwordPivot"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, 0)
 
+[node name="SpellCasterComponent" type="Node3D" parent="Visual/Model" node_paths=PackedStringArray("caster", "facing", "mana", "hand_effect", "hand_light")]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.38, 1.35, -0.62)
+script = ExtResource("27_spells")
+spell = ExtResource("28_firewave")
+caster = NodePath("../../..")
+facing = NodePath("../..")
+mana = NodePath("../../../ManaComponent")
+hand_effect = NodePath("HandFire")
+hand_light = NodePath("HandLight")
+
+[node name="HandFire" parent="Visual/Model/SpellCasterComponent" instance=ExtResource("29_handfire")]
+visible = false
+
+[node name="HandLight" type="OmniLight3D" parent="Visual/Model/SpellCasterComponent"]
+visible = false
+light_color = Color(1, 0.55, 0.22, 1)
+omni_range = 5.0
+
 [node name="Hitbox" type="Area3D" parent="Visual" node_paths=PackedStringArray("shape_node", "blade")]
 unique_name_in_owner = true
 collision_layer = 0
@@ -181,12 +204,16 @@ max_health = 150.0
 unique_name_in_owner = true
 script = ExtResource("3_stamina")
 
+[node name="ManaComponent" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("26_mana")
+
 [node name="KnockbackComponent" type="Node" parent="."]
 unique_name_in_owner = true
 script = ExtResource("11_knockback")
 resistance = 0.8
 
-[node name="PlayerCombat" type="Node" parent="." node_paths=PackedStringArray("health", "stamina", "knockback", "hitbox", "hurtbox", "facing", "sword_pivot", "sword_trail", "shake_emitter", "sword_mesh", "finisher")]
+[node name="PlayerCombat" type="Node" parent="." node_paths=PackedStringArray("health", "stamina", "knockback", "hitbox", "hurtbox", "facing", "sword_pivot", "sword_trail", "shake_emitter", "sword_mesh", "finisher", "spells")]
 unique_name_in_owner = true
 script = ExtResource("8_combat")
 light_combo = Array[Resource]([ExtResource("12_l1"), ExtResource("13_l2"), ExtResource("14_l3")])
@@ -199,6 +226,7 @@ health = NodePath("../HealthComponent")
 stamina = NodePath("../StaminaComponent")
 knockback = NodePath("../KnockbackComponent")
 finisher = NodePath("../FinisherComponent")
+spells = NodePath("../Visual/Model/SpellCasterComponent")
 hitbox = NodePath("../Visual/Hitbox")
 hurtbox = NodePath("../Hurtbox")
 facing = NodePath("../Visual")

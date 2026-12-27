@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="SpellData" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/spell_data.gd" id="1_spell"]
+[ext_resource type="PackedScene" path="res://scenes/player/spells/fire_wave.tscn" id="2_wave"]
+[ext_resource type="PackedScene" path="res://assets/vfx/fire_hit.tscn" id="3_hit"]
+
+[resource]
+script = ExtResource("1_spell")
+id = &"fire_wave"
+display_name = "Ateş Dalgası"
+effect = ExtResource("2_wave")
+mana_cost = 40.0
+cast_time = 0.55
+recovery_time = 0.45
+dodge_cancel_time = 0.2
+damage = 30.0
+poise_damage = 30.0
+knockback_force = 5.0
+reach = 7.0
+angle_degrees = 70.0
+speed = 11.0
+impact_effect = ExtResource("3_hit")
+hit_stop_time = 0.05
+camera_shake = 2.5
+body_thrust_degrees = 13.0
+sword_pose = Vector3(18, 0, -38)

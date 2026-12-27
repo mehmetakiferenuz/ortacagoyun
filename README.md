@@ -21,6 +21,7 @@ Godot 4.6+ ile yapılan karanlık ortaçağ açık dünya aksiyon RPG demosu. Ay
 | Blok (basılı tut) | Sağ tık | LB |
 | Karşı vuruş | Darbeden hemen önce Sağ tık, sonra Sol tık | LB, sonra RB |
 | Bitirici vuruş | Düşman sersemleyince F | RT |
+| Ateş dalgası (mana harcar) | Q | LT |
 | Hedef kilitle | Orta tık / Tab | R3 |
 | Fareyi serbest bırak | Esc | Start |
 
@@ -50,6 +51,16 @@ Hasar, görünen kılıç ağzına bağlı: kılıç düşmana değdiği anda ha
 - **Sol tıkı basılı tutup bırakınca** kahraman kılıcı geriye alır ve önündeki herkesi biçen yatay bir savuruş yapar. Ne kadar beklersen o kadar güçlü: 30-45 hasar. Toplam 32 stamina harcar, yetmezse normal hafif vuruş çıkar.
 - Kılıç yine kimsenin içinden geçmez: değdiği düşmana dayanır, onu yana fırlatır, yolu açılınca sıradakine devam eder. Önü sıkışıksa takılıp kalır.
 - Ayarlar: `scenes/player/attacks/sweep.tres`, `PlayerCombat` > Cleaving ve Charging.
+
+## Büyü: ateş dalgası
+- **Q** ile kahraman kılıcı yana alır, elinde ateş toplar (0,55 sn) ve önüne yelpaze biçiminde 7 metre giden bir alev duvarı gönderir. Alevin değdiği herkes bir kez 30 hasar alır ve geriye itilir.
+- **Mana:** ekrandaki mavi çubuk. Bir dalga 40 mana harcar, dolu çubuk iki dalgaya yeter. Mana saniyede 5 dolar. Yetmezse "Mana yetmiyor" yazar.
+- **Risk:** ateş toplarken blok yapamaz ve yuvarlanamazsın. Darbe yersen büyü bozulur, ama mana harcanmaz.
+- **Nişan:** kilitli düşmana, yoksa bastığın yöne, o da yoksa kameranın baktığı yöne gider.
+- **Kılıçla birlikte:** ateş haydutun dengesini bozar ama tek başına sersemletmez. Hemen ardından gelen tek hafif vuruş sersemletir, sonra F ile bitirebilirsin.
+- Alev duvardan ve kayadan geçmez, zemini izler. Görünen alev nereye değiyorsa orası yanar.
+- Ayarlar: `scenes/player/spells/fire_wave.tres` (hasar, mana, süre, menzil, açı), Player sahnesinde `ManaComponent` (mana miktarı, dolma hızı), görüntü için `fire_wave.tscn`.
+- Yeni büyü eklemek için: yeni bir `SpellData` dosyası ve kökünde `launch(...)` olan bir sahne yeterli.
 
 ## Haydut kampı (üç kişi)
 Başlangıç noktasının sol ilerisinde, ikinci kamp ateşinde. Biri seni görürse diğerlerini uyarır.
@@ -86,10 +97,12 @@ godot --headless --path . --fixed-fps 60 --script res://tests/weight_test.gd
 godot --headless --path . --fixed-fps 60 --script res://tests/parry_test.gd
 godot --headless --path . --fixed-fps 60 --script res://tests/finisher_test.gd
 godot --headless --path . --fixed-fps 60 --script res://tests/crowd_test.gd
+godot --headless --path . --fixed-fps 60 --script res://tests/magic_test.gd
 ```
 
 Kısa bir oyun videosu (PNG kareleri) kaydetmek için:
 ```
 godot --path . --write-movie /tmp/kareler/f.png --fixed-fps 30 --script res://tools/record_demo.gd
 godot --path . --write-movie /tmp/kareler/f.png --fixed-fps 30 --script res://tools/record_bandit_demo.gd
+godot --path . --write-movie /tmp/kareler/f.png --fixed-fps 30 --script res://tools/record_magic_demo.gd
 ```
