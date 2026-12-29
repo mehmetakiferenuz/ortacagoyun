@@ -28,6 +28,8 @@ extends CharacterBody3D
 @export var companion_distance: float = 2.1
 
 @export_group("Getting hit")
+## The visible body, which lights up when he is hit.
+@export var model: Node3D
 @export var flinch_degrees: float = 12.0
 @export var stagger_degrees: float = 24.0
 ## Share of the push left when a blow breaks his balance: he reels on the spot
@@ -35,6 +37,7 @@ extends CharacterBody3D
 @export_range(0.0, 1.0) var stagger_knockback_scale: float = 0.45
 @export var flash_color: Color = Color(0.9, 0.35, 0.2)
 @export var flash_time: float = 0.12
+@export_range(0.0, 1.0) var flash_strength: float = 0.28
 
 @export_group("Death")
 ## Seconds the body stays on the ground.
@@ -49,7 +52,6 @@ extends CharacterBody3D
 @onready var hurtbox: HurtboxComponent = %Hurtbox
 @onready var visual: Node3D = %Visual
 @onready var body_motion: BodyMotionComponent = %Model
-@onready var body_mesh: MeshInstance3D = %Body
 @onready var navigation: NavigationAgent3D = %NavigationAgent3D
 @onready var brain: BTPlayer = %BTPlayer
 
@@ -64,14 +66,16 @@ var needs_space: bool = false
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _wanted_velocity: Vector3 = Vector3.ZERO
 var _wanted_facing: Vector3 = Vector3.ZERO
-var _material: StandardMaterial3D = null
+var _flash_material: StandardMaterial3D = null
+var _flash_tween: Tween = null
+## Every visible part of the body, weapon not included.
+var _skin: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
 	add_to_group(LockOnComponent.TARGET_GROUP)
 	home = global_transform
-	_material = (body_mesh.get_active_material(0) as StandardMaterial3D).duplicate()
-	body_mesh.material_override = _material
+	_prepare_flash()
 	hurtbox.hit_received.connect(_on_hit_received)
 	health.died.connect(_on_died)
 	perception.target_spotted.connect(_on_target_spotted)
@@ -219,11 +223,29 @@ func _on_hit_received(hit: HitData) -> void:
 	body_motion.play_flinch(hit.knockback, stagger_degrees if is_staggered else flinch_degrees)
 
 
+## A glow laid over the whole model for a moment, whatever materials it has.
+func _prepare_flash() -> void:
+	for mesh: Node in model.find_children("*", "MeshInstance3D", true, false):
+		_skin.append(mesh as MeshInstance3D)
+	_flash_material = StandardMaterial3D.new()
+	_flash_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_flash_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_flash_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+
+
 func _flash() -> void:
-	_material.emission_enabled = true
-	_material.emission = flash_color
-	_material.emission_energy_multiplier = 1.2
-	create_tween().tween_property(_material, ^"emission_energy_multiplier", 0.0, flash_time)
+	if _flash_tween != null:
+		_flash_tween.kill()
+	_flash_material.albedo_color = Color(flash_color, flash_strength)
+	_set_overlay(_flash_material)
+	_flash_tween = create_tween()
+	_flash_tween.tween_property(_flash_material, ^"albedo_color:a", 0.0, flash_time)
+	_flash_tween.tween_callback(_set_overlay.bind(null))
+
+
+func _set_overlay(overlay: Material) -> void:
+	for mesh: MeshInstance3D in _skin:
+		mesh.material_overlay = overlay
 
 
 func _on_died() -> void:

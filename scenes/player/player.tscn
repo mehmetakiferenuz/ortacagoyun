@@ -1,4 +1,4 @@
-[gd_scene load_steps=45 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://scenes/player/player_controller.gd" id="1_ctrl"]
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="2_health"]
@@ -29,47 +29,13 @@
 [ext_resource type="Script" path="res://scripts/components/spell_caster_component.gd" id="27_spells"]
 [ext_resource type="Resource" path="res://scenes/player/spells/fire_wave.tres" id="28_firewave"]
 [ext_resource type="PackedScene" path="res://assets/vfx/hand_fire.tscn" id="29_handfire"]
+[ext_resource type="PackedScene" path="res://assets/characters/hero/hero.glb" id="30_hero"]
+[ext_resource type="PackedScene" path="res://assets/weapons/zweihander/zweihander.glb" id="31_sword"]
+[ext_resource type="Script" path="res://scripts/components/humanoid_rig_component.gd" id="32_rig"]
 
 [sub_resource type="CapsuleShape3D" id="body_shape"]
 radius = 0.45
 height = 2.0
-
-[sub_resource type="StandardMaterial3D" id="cloth_mat"]
-albedo_color = Color(0.36, 0.29, 0.21, 1)
-roughness = 0.95
-
-[sub_resource type="CapsuleMesh" id="body_mesh"]
-material = SubResource("cloth_mat")
-radius = 0.45
-height = 2.0
-
-[sub_resource type="StandardMaterial3D" id="skin_mat"]
-albedo_color = Color(0.55, 0.38, 0.27, 1)
-
-[sub_resource type="BoxMesh" id="face_mesh"]
-material = SubResource("skin_mat")
-size = Vector3(0.3, 0.18, 0.12)
-
-[sub_resource type="StandardMaterial3D" id="steel_mat"]
-albedo_color = Color(0.5, 0.52, 0.55, 1)
-metallic = 0.8
-roughness = 0.45
-
-[sub_resource type="BoxMesh" id="blade_mesh"]
-material = SubResource("steel_mat")
-size = Vector3(0.04, 1.6, 0.12)
-
-[sub_resource type="BoxMesh" id="guard_mesh"]
-material = SubResource("steel_mat")
-size = Vector3(0.6, 0.08, 0.08)
-
-[sub_resource type="StandardMaterial3D" id="leather_mat"]
-albedo_color = Color(0.22, 0.15, 0.1, 1)
-roughness = 1.0
-
-[sub_resource type="BoxMesh" id="grip_mesh"]
-material = SubResource("leather_mat")
-size = Vector3(0.06, 0.4, 0.06)
 
 [sub_resource type="BoxShape3D" id="hitbox_shape"]
 size = Vector3(2.6, 1.4, 1.9)
@@ -104,34 +70,87 @@ shape = SubResource("body_shape")
 [node name="Visual" type="Node3D" parent="."]
 unique_name_in_owner = true
 
-[node name="Model" type="Node3D" parent="Visual" node_paths=PackedStringArray("body")]
+[node name="Model" type="Node3D" parent="Visual" node_paths=PackedStringArray("body", "weapon")]
 unique_name_in_owner = true
 script = ExtResource("18_motion")
 body = NodePath("../..")
+bob_height = 0.0
+lying_height = 0.17
+weapon = NodePath("SwordPivot")
 
-[node name="Body" type="MeshInstance3D" parent="Visual/Model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
-mesh = SubResource("body_mesh")
+[node name="Hero" parent="Visual/Model" instance=ExtResource("30_hero")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
 
-[node name="Face" type="MeshInstance3D" parent="Visual/Model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.68, -0.4)
-mesh = SubResource("face_mesh")
+[node name="HumanoidRig" type="SkeletonModifier3D" parent="Visual/Model/Hero/Armature/Skeleton3D" node_paths=PackedStringArray("body", "motion", "ground", "weapon", "health", "spells")]
+script = ExtResource("32_rig")
+body = NodePath("../../../../../..")
+motion = NodePath("../../../..")
+ground = NodePath("../../../../..")
+weapon = NodePath("../../../../SwordPivot")
+health = NodePath("../../../../../../HealthComponent")
+spells = NodePath("../../../../SpellCasterComponent")
+
+[node name="CapeSprings" type="SpringBoneSimulator3D" parent="Visual/Model/Hero/Armature/Skeleton3D"]
+setting_count = 3
+settings/0/root_bone_name = "CapeL1"
+settings/0/end_bone_name = "CapeL4"
+settings/0/extend_end_bone = true
+settings/0/end_bone/direction = 6
+settings/0/end_bone/length = 0.12
+settings/0/radius/value = 0.05
+settings/0/stiffness/value = 1.2
+settings/0/drag/value = 0.45
+settings/0/gravity/value = 2.2
+settings/0/enable_all_child_collisions = true
+settings/1/root_bone_name = "CapeC1"
+settings/1/end_bone_name = "CapeC4"
+settings/1/extend_end_bone = true
+settings/1/end_bone/direction = 6
+settings/1/end_bone/length = 0.12
+settings/1/radius/value = 0.05
+settings/1/stiffness/value = 1.2
+settings/1/drag/value = 0.45
+settings/1/gravity/value = 2.2
+settings/1/enable_all_child_collisions = true
+settings/2/root_bone_name = "CapeR1"
+settings/2/end_bone_name = "CapeR4"
+settings/2/extend_end_bone = true
+settings/2/end_bone/direction = 6
+settings/2/end_bone/length = 0.12
+settings/2/radius/value = 0.05
+settings/2/stiffness/value = 1.2
+settings/2/drag/value = 0.45
+settings/2/gravity/value = 2.2
+settings/2/enable_all_child_collisions = true
+
+[node name="BackCollision" type="SpringBoneCollisionCapsule3D" parent="Visual/Model/Hero/Armature/Skeleton3D/CapeSprings"]
+bone_name = "mixamorig_Spine1"
+radius = 0.15
+height = 0.62
+position_offset = Vector3(0, 0.02, 0)
+
+[node name="HipCollision" type="SpringBoneCollisionCapsule3D" parent="Visual/Model/Hero/Armature/Skeleton3D/CapeSprings"]
+bone_name = "mixamorig_Hips"
+radius = 0.19
+height = 0.5
+
+[node name="LeftLegCollision" type="SpringBoneCollisionCapsule3D" parent="Visual/Model/Hero/Armature/Skeleton3D/CapeSprings"]
+bone_name = "mixamorig_LeftUpLeg"
+radius = 0.11
+height = 0.7
+position_offset = Vector3(0, 0.25, 0)
+
+[node name="RightLegCollision" type="SpringBoneCollisionCapsule3D" parent="Visual/Model/Hero/Armature/Skeleton3D/CapeSprings"]
+bone_name = "mixamorig_RightUpLeg"
+radius = 0.11
+height = 0.7
+position_offset = Vector3(0, 0.25, 0)
 
 [node name="SwordPivot" type="Node3D" parent="Visual/Model"]
 unique_name_in_owner = true
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, 1.2, -0.3)
 
-[node name="Grip" type="MeshInstance3D" parent="Visual/Model/SwordPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.05, 0)
-mesh = SubResource("grip_mesh")
-
-[node name="Guard" type="MeshInstance3D" parent="Visual/Model/SwordPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.18, 0)
-mesh = SubResource("guard_mesh")
-
-[node name="Blade" type="MeshInstance3D" parent="Visual/Model/SwordPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.02, 0)
-mesh = SubResource("blade_mesh")
+[node name="Sword" parent="Visual/Model/SwordPivot" instance=ExtResource("31_sword")]
 
 [node name="TrailBase" type="Marker3D" parent="Visual/Model/SwordPivot"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0)
@@ -232,7 +251,7 @@ hurtbox = NodePath("../Hurtbox")
 facing = NodePath("../Visual")
 sword_pivot = NodePath("../Visual/Model/SwordPivot")
 sword_trail = NodePath("../SwordTrail")
-sword_mesh = NodePath("../Visual/Model/SwordPivot/Blade")
+sword_mesh = NodePath("../Visual/Model/SwordPivot/Sword/Blade")
 shake_emitter = NodePath("../CameraShake")
 
 [node name="LockOnComponent" type="Node3D" parent="."]
@@ -293,3 +312,5 @@ noise = SubResource("shake_noise")
 growth_time = 0.01
 duration = 0.08
 decay_time = 0.18
+
+[editable path="Visual/Model/Hero"]
