@@ -132,7 +132,7 @@ func _process_modification_with_delta(delta: float) -> void:
 	if _ready_for != skeleton:
 		_measure(skeleton)
 	delta = clampf(delta, 0.0, 0.1)
-	_update_state(skeleton, delta)
+	_update_state(delta)
 
 	var to_skeleton: Transform3D = skeleton.global_transform.affine_inverse()
 	var grip: Transform3D = to_skeleton * weapon.global_transform
@@ -239,7 +239,7 @@ func _add_curl(skeleton: Skeleton3D, hand: Hand, bone_name: String, axis: Vector
 
 # --- What the character is doing ----------------------------------------------------
 
-func _update_state(skeleton: Skeleton3D, delta: float) -> void:
+func _update_state(delta: float) -> void:
 	var is_dead: bool = health != null and health.is_dead()
 	var tumbling: bool = motion != null and motion.is_tumbling()
 	var fallen: bool = motion != null and motion.is_collapsed()

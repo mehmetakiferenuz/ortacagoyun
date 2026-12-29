@@ -10,3 +10,6 @@ Thumbs.db
 # Blender ve Python
 *.blend1
 __pycache__/
+
+# Ölçüm resimleri
+art_source/olcum/
